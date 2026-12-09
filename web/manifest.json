@@ -1,0 +1,11 @@
+{
+  "name": "Deskbuddy",
+  "version": "0.1.0",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [ { "path": "deskbuddy.bin", "offset": 0 } ]
+    }
+  ]
+}
