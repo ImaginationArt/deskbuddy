@@ -244,7 +244,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(BOOT_PIN, INPUT_PULLUP);
   prefs.begin("buddy", false);
-  rotK = prefs.getUChar("rot", 0) & 3;
+  rotK = prefs.getUChar("rot", 1) & 3;
   colIdx = prefs.getUChar("col", 0) % PAL_N;
   if (!gfx->begin()) Serial.println("Display-Init fehlgeschlagen (PSRAM aktiv?)");
   panel->setBrightness(255);
