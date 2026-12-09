@@ -4,8 +4,11 @@
 //  Pins laut Waveshare Hardware Reference.
 // ============================================================================
 #include <Arduino_GFX_Library.h>
+#define BLACK 0x0000
+#define WHITE 0xFFFF
 
 // ---------------------------------------------------------------- Hardware
+
 #define LCD_CS    12
 #define LCD_SCLK  38
 #define LCD_SDIO0 4
