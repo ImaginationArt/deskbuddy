@@ -14,11 +14,7 @@
 #include <Arduino_GFX_Library.h>
 #include <Preferences.h>
 #include <Wire.h>
-#if __has_include("TouchDrvCST92xx.h")
-#include "TouchDrvCST92xx.h"          // SensorLib 0.3.x
-#else
-#include "touch/TouchDrvCST92xx.hpp"  // SensorLib 0.4.x
-#endif
+#include "TouchDrv.hpp"  // SensorLib: alle Touch-Treiber
 #ifndef CST92XX_SLAVE_ADDRESS
 #define CST92XX_SLAVE_ADDRESS 0x5A
 #endif
@@ -343,12 +339,18 @@ static void handleTouch(uint32_t now) {
   static uint32_t lastPoll = 0, lastSeen = 0, t0 = 0;
   static bool down = false;
   static int sx = 0, sy = 0, mx = 0, my = 0;
-  static int16_t px[2], py[2];
   if (now - lastPoll < 25) return;
   lastPoll = now;
 
-  uint8_t n = touchOk ? touch.getPoint(px, py, 1) : 0;
-  if (n > 0) { lastSeen = now; mx = px[0]; my = py[0]; }
+  if (touchOk) {
+    TouchPoints tp = touch.getTouchPoints();
+    if (tp.hasPoints()) {
+      const TouchPoint &p = tp.getPoint(0);
+      lastSeen = now;
+      mx = p.x;
+      my = p.y;
+    }
+  }
   bool pressed = lastSeen > 0 && (now - lastSeen) < 120;
 
   if (pressed && !down) { down = true; t0 = now; sx = mx; sy = my; }
