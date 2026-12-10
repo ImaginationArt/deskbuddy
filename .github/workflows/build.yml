@@ -20,6 +20,7 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32@3.3.10
           arduino-cli lib install "GFX Library for Arduino"
+          arduino-cli lib install "SensorLib"
       - name: Firmware kompilieren
         run: |
           arduino-cli compile \
