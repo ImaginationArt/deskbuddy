@@ -1,17 +1,17 @@
 // ===================================================================
-//  Deskbuddy - Firmware Stufe 2a: WLAN, Uhr, Sprueche, Handy-Oberflaeche
+//  Deskbuddy - Firmware Stufe 2b: Comic-Augen, Reaktionen, breite Muender
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
-//  Pins laut Waveshare Hardware Reference. Nicht am echten Geraet getestet.
+//  Pins laut Waveshare Hardware Reference.
 //
 //  Bedienung am Buddy
 //   Streicheln (Augen-Seite)                  = Freude
-//   Kurzes Antippen (Augen-Seite)             = naechster Mund
+//   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
 //   Kurzes Antippen (Spruch-Seite)            = naechster Spruch
 //   Wischen                                   = Seite wechseln (Augen, Uhr, Spruch)
 //   BOOT-Taste kurz                           = naechste Augenform
 //   BOOT-Taste 1 bis 3 Sekunden halten        = naechste Farbe
 //   BOOT-Taste laenger als 3 Sekunden halten  = Anzeige um 90 Grad drehen (Neustart)
-//  Alles wird gespeichert. Einstellungen auch am Handy: Adresse steht auf der Uhr-Seite.
+//  Mund und Einstellungen ueber Handy-Oberflaeche / App (Adresse auf der Uhr-Seite).
 // ===================================================================
 #include <Arduino_GFX_Library.h>
 #include <Preferences.h>
@@ -55,12 +55,12 @@ WebServer server(80);
 #define CX 233
 #define CY 233
 #define EYES_Y (CY - 22)    // Hoehe der Augenmitte
-#define MOUTH_Y (CY + 92)   // Hoehe des Mundes
+#define MOUTH_Y (CY + 95)   // Hoehe des Mundes
 #define EYE_DIST 92         // Abstand Augenmitte zur Bildmitte
 #define EYE_RX 46           // Oval: Breite (Radius)
 #define EYE_RY 62           // Oval: Hoehe (Radius), senkrecht stehend
 #define BLINK_CLOSE 110   // Lid schliesst schnell
-#define BLINK_HOLD 40     // kurz ganz zu
+#define BLINK_HOLD 55     // kurz ganz zu
 #define BLINK_OPEN 200    // oeffnet langsamer
 
 struct Rgb { uint8_t r, g, b; };
@@ -73,14 +73,23 @@ static const Rgb PALETTE[] = {
 };
 static const int PAL_N = sizeof(PALETTE) / sizeof(PALETTE[0]);  // colIdx == PAL_N: eigene Farbe
 
-enum Expr { E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS, E_SURPRISED, E_SKEPTIC, E_SLEEPY, E_ANGRY, E_SAD, E_COUNT };
+enum Expr {
+  E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS,
+  E_SURPRISED, E_SKEPTIC, E_SLEEPY, E_ANGRY, E_SAD,
+  E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE,
+  E_COUNT
+};
 enum Page { P_EYES, P_CLOCK, P_QUOTE, P_COUNT };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
 // Namen fuer die Handy-Oberflaeche (Reihenfolge wie oben)
 static const char *SHAPE_NAMES[SHAPE_N] = {"Oval", "Kreis", "Kapsel", "Katze"};
 static const char *MOUTH_NAMES[MOUTH_N] = {"Katze", "Fledermaus", "Lächeln", "Grinsen", "Zunge", "Staunen", "Flach"};
-static const char *EXPR_NAMES[E_COUNT - 1] = {"Freude", "Zusammengekniffen", "Sterne", "Spirale", "x x", "Erstaunt", "Skeptisch", "Müde", "Wütend", "Traurig"};  // Expr 1..10
+static const char *EXPR_NAMES[E_COUNT - 1] = {
+  "Freude", "Zusammengekniffen", "Sterne", "Spirale", "x x",
+  "Erstaunt", "Skeptisch", "Müde", "Wütend", "Traurig",
+  "Verliebt", "Zwinkern", "Verlegen", "Neugierig", "Kichern", "Glitzer"
+};  // Expr 1..16
 
 // ---------------------------------------------------- Zustand
 Preferences prefs;
@@ -90,7 +99,7 @@ static uint32_t customCol = 0x33CCFF;
 static uint8_t page = P_EYES;
 static int quoteShift = 0;
 static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
-static bool blinking = false, swapPending = false, touchOk = false, touching = false;
+static bool blinking = false, swapPending = false, keepSide = false, touchOk = false, touching = false;
 static bool online = false, apMode = false;
 static float lid = 1.0f;        // 1 = Augen offen, 0 = zu
 static int skepSide = 1;        // welches Auge beim skeptischen Blick halb zu ist
@@ -158,10 +167,19 @@ static inline void touchToLogical(int &x, int &y) {  // Display -> Bild
     default: break;
   }
 }
+static Rgb eyeRgb() {
+  if (colIdx >= PAL_N) {
+    return {(uint8_t)((customCol >> 16) & 255), (uint8_t)((customCol >> 8) & 255), (uint8_t)(customCol & 255)};
+  }
+  return PALETTE[colIdx];
+}
 static uint16_t eyeColor() {
-  if (colIdx >= PAL_N) return gfx->color565((customCol >> 16) & 255, (customCol >> 8) & 255, customCol & 255);
-  const Rgb &c = PALETTE[colIdx];
+  Rgb c = eyeRgb();
   return gfx->color565(c.r, c.g, c.b);
+}
+static uint16_t eyeColorLight() {  // aufgehellter Glanzton fuer Cartoon-Iris
+  Rgb c = eyeRgb();
+  return gfx->color565((c.r + 255) / 2, (c.g + 255) / 2, (c.b + 255) / 2);
 }
 static void fEll(int cx, int cy, int rx, int ry, uint16_t c) {
   if (rx < 1 || ry < 1) return;
@@ -181,6 +199,37 @@ static void fLine(int x0, int y0, int x1, int y1, int t, uint16_t c) {  // dicke
   fTri(x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c);
   fCirc(x0, y0, t / 2, c);
   fCirc(x1, y1, t / 2, c);
+}
+static void fArc(int cx, int cy, int rx, int ry, float a0, float a1, int t, uint16_t c, int steps = 14) {
+  float px = cx + cosf(a0) * rx;
+  float py = cy + sinf(a0) * ry;
+  for (int i = 1; i <= steps; i++) {
+    float a = a0 + (a1 - a0) * (i / (float)steps);
+    float nx = cx + cosf(a) * rx;
+    float ny = cy + sinf(a) * ry;
+    fLine((int)roundf(px), (int)roundf(py), (int)roundf(nx), (int)roundf(ny), t, c);
+    px = nx;
+    py = ny;
+  }
+}
+static void fHeart(int cx, int cy, float s, uint16_t c) {
+  int r = max(2, (int)roundf(s * 0.50f));
+  int dx = (int)roundf(s * 0.46f);
+  int ly = cy - (int)roundf(s * 0.22f);
+  fCirc(cx - dx, ly, r, c);
+  fCirc(cx + dx, ly, r, c);
+  fTri(cx - (int)roundf(s * 0.94f), cy - (int)roundf(s * 0.04f),
+       cx + (int)roundf(s * 0.94f), cy - (int)roundf(s * 0.04f),
+       cx, cy + (int)roundf(s * 0.92f), c);
+  fCirc(cx, cy - (int)roundf(s * 0.08f), max(2, (int)roundf(s * 0.28f)), c);
+  fCirc(cx - (int)roundf(s * 0.50f), cy - (int)roundf(s * 0.34f), max(2, (int)roundf(s * 0.14f)), COL_WHITE);
+}
+static void fSparkle4(int cx, int cy, int r, uint16_t c) {
+  int w = max(2, r / 4);
+  fTri(cx, cy - r, cx + w, cy, cx - w, cy, c);
+  fTri(cx, cy + r, cx + w, cy, cx - w, cy, c);
+  fTri(cx - r, cy, cx, cy - w, cx, cy + w, c);
+  fTri(cx + r, cy, cx, cy - w, cx, cy + w, c);
 }
 static void fStar(int cx, int cy, float R, uint16_t c) {
   int px[10], py[10];
@@ -232,29 +281,48 @@ static void showText(const char *a, const char *b = "") {
 }
 
 // ---------------------------------------------------- Augen
-static void baseEye(int ex, int ey, uint16_t c) {
+static inline int sc(float v, float scale) { return max(1, (int)roundf(v * scale)); }
+
+static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
+  int px = ex + (int)(gx * 0.25f);
+  int py = ey + (int)(gy * 0.25f);
+  uint16_t light = eyeColorLight();
+
   switch (eyeShape) {
-    case 1:  // Kreis
-      fCirc(ex, ey, 54, c);
+    case 1:  // Kreis (gross & niedlich)
+      fCirc(ex, ey, sc(55, scale), c);
+      fEll(ex, ey + sc(24, scale), sc(32, scale), sc(15, scale), light);
+      fCirc(px, py, sc(28, scale), COL_BLACK);
       break;
     case 2: {  // Kapsel
-      int rx = 44, ry = 64;
+      int rx = sc(46, scale), ry = sc(62, scale);
       fRect(ex - rx, ey - ry + rx, ex + rx, ey + ry - rx, c);
       fCirc(ex, ey - ry + rx, rx, c);
       fCirc(ex, ey + ry - rx, rx, c);
+      fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), light);
+      int prx = sc(22, scale), pry = sc(32, scale);
+      fRect(px - prx, py - pry + prx, px + prx, py + pry - prx, COL_BLACK);
+      fCirc(px, py - pry + prx, prx, COL_BLACK);
+      fCirc(px, py + pry - prx, prx, COL_BLACK);
       break;
     }
-    case 3:  // Katze mit Schlitz
-      fEll(ex, ey, EYE_RX, EYE_RY, c);
-      fEll(ex, ey, 9, 52, COL_BLACK);
+    case 3:  // Katze mit glitzerndem Schlitz
+      fEll(ex, ey, sc(48, scale), sc(60, scale), c);
+      fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), light);
+      fEll(px, py, sc(10, scale), sc(46, scale), COL_BLACK);
       break;
-    default:  // Oval
-      fEll(ex, ey, EYE_RX, EYE_RY, c);
+    default:  // Oval (suesses Comic-Auge)
+      fEll(ex, ey, sc(48, scale), sc(60, scale), c);
+      fEll(ex, ey + sc(26, scale), sc(30, scale), sc(16, scale), light);
+      fEll(px, py, sc(23, scale), sc(31, scale), COL_BLACK);
   }
+  // Suesser grosser + kleiner Comic-Lichtreflex
+  fCirc(px - sc(12, scale), py - sc(18, scale), sc(13, scale), COL_WHITE);
+  fCirc(px + sc(13, scale), py + sc(15, scale), sc(5, scale), COL_WHITE);
 }
 
 static void coverTop(int ex, int cutY, int ey) {  // halb geschlossenes Lid: oben schwarz ueberdecken
-  fRect(ex - 70, ey - 100, ex + 70, cutY, COL_BLACK);
+  fRect(ex - 72, ey - 105, ex + 72, cutY, COL_BLACK);
 }
 
 // side: -1 = linkes Auge, +1 = rechtes Auge
@@ -264,7 +332,7 @@ static void drawEye(int side, int ex, int ey, uint32_t now) {
     case E_NEUTRAL:
       baseEye(ex, ey, c);
       break;
-    case E_HAPPY:  // froehlicher Bogen, nach oben gewoelbt
+    case E_HAPPY:  // froehlicher Bogen, exakt wie bisher
       fEll(ex, ey + 12, 52, 44, c);
       fEll(ex, ey + 12 + 22, 52, 44, COL_BLACK);
       break;
@@ -275,7 +343,8 @@ static void drawEye(int side, int ex, int ey, uint32_t now) {
       break;
     }
     case E_STAR:
-      fStar(ex, ey, 48.0f + 4.0f * sinf(now / 180.0f), c);
+      fStar(ex, ey, 50.0f + 4.0f * sinf(now / 180.0f), c);
+      fStar(ex, ey, 18.0f, COL_WHITE);
       break;
     case E_SPIRAL: {
       float ph = now * 0.004f;
@@ -290,91 +359,153 @@ static void drawEye(int side, int ex, int ey, uint32_t now) {
       fLine(ex - 34, ey - 34, ex + 34, ey + 34, 14, c);
       fLine(ex - 34, ey + 34, ex + 34, ey - 34, 14, c);
       break;
-    case E_SURPRISED:  // erstaunt: weit aufgerissen
-      fEll(ex, ey, EYE_RX + 8, EYE_RY + 10, c);
+    case E_SURPRISED: {  // erstaunt: weit aufgerissen + winzige Pupille + Braue
+      int px = ex + (int)(gx * 0.2f), py = ey + (int)(gy * 0.2f);
+      fEll(ex, ey, 54, 68, c);
+      fCirc(px, py, 13, COL_BLACK);
+      fCirc(px - 8, py - 10, 8, COL_WHITE);
+      fCirc(px + 8, py + 8, 4, COL_WHITE);
+      fArc(ex, ey - 76, 34, 14, 1.15f * PI, 1.85f * PI, 8, c);
       break;
+    }
     case E_SKEPTIC:  // ein Auge halb geschlossen
       baseEye(ex, ey, c);
       if (side == skepSide) coverTop(ex, ey - 8, ey);
       break;
-    case E_SLEEPY:  // muede: beide Augen halb zu
+    case E_SLEEPY:  // muede: beide Augen halb zu + schwebendes zZ
       baseEye(ex, ey, c);
       coverTop(ex, ey + 8, ey);
+      if (side == 1) {
+        int zy = ey - 58 - (int)((now / 45) % 28);
+        gfx->setTextSize(3);
+        gfx->setTextColor(c);
+        gfx->setCursor(ex + 46, zy);
+        gfx->print("z");
+        gfx->setTextSize(2);
+        gfx->setCursor(ex + 64, zy - 18);
+        gfx->print("Z");
+      }
       break;
-    case E_ANGRY: {  // innere obere Ecke nach unten
+    case E_ANGRY: {  // innere obere Ecke nach unten + Comic-Braue
       baseEye(ex, ey, c);
-      int rx = EYE_RX + 8, outer = ex + side * rx, inner = ex - side * rx;
-      fTri(outer, ey - EYE_RY - 8, inner, ey - 4, inner, ey - EYE_RY - 8, COL_BLACK);
+      int rx = EYE_RX + 10, outer = ex + side * rx, inner = ex - side * rx;
+      fTri(outer, ey - EYE_RY - 10, inner, ey - 4, inner, ey - EYE_RY - 10, COL_BLACK);
+      fLine(outer, ey - 74, inner, ey - 38, 10, c);
       break;
     }
-    case E_SAD: {  // aeussere obere Ecke nach unten, Traene
+    case E_SAD: {  // aeussere obere Ecke nach unten, schimmernd + Sorgenbraue + Traene
       baseEye(ex, ey, c);
-      int rx = EYE_RX + 8, outer = ex + side * rx, inner = ex - side * rx;
-      fTri(outer, ey - 6, inner, ey - EYE_RY - 8, outer, ey - EYE_RY - 8, COL_BLACK);
+      int rx = EYE_RX + 10, outer = ex + side * rx, inner = ex - side * rx;
+      fTri(outer, ey - 6, inner, ey - EYE_RY - 10, outer, ey - EYE_RY - 10, COL_BLACK);
+      fCirc(ex - side * 8, ey + 28, 7, COL_WHITE);
+      fLine(outer, ey - 44, inner, ey - 72, 9, c);
       int ty2 = ey + EYE_RY - 10 + (int)((now / 25) % 60);
       fEll(ex + side * 30, ty2, 8, 12, gfx->color565(90, 170, 255));
+      break;
+    }
+    case E_LOVE: {  // pulsierende Herzaugen
+      float hs = 44.0f + 4.0f * sinf(now / 160.0f);
+      fHeart(ex, ey, hs, gfx->color565(255, 75, 130));
+      break;
+    }
+    case E_WINK:  // ein Auge zwinkert suess, das andere strahlt gross
+      if (side == skepSide) fArc(ex, ey + 14, 44, 34, 1.12f * PI, 1.88f * PI, 12, c);
+      else baseEye(ex, ey, c, 1.05f);
+      break;
+    case E_BLUSH: {  // verlegen mit Schweisstropfen
+      baseEye(ex, ey, c, 0.96f);
+      if (side == 1) {
+        int dy = (int)(3.0f * sinf(now / 140.0f));
+        uint16_t drop = gfx->color565(120, 220, 255);
+        int dx = ex + 58, dy0 = ey - 34 + dy;
+        fCirc(dx, dy0 + 10, 8, drop);
+        fTri(dx - 8, dy0 + 9, dx + 8, dy0 + 9, dx, dy0 - 8, drop);
+      }
+      break;
+    }
+    case E_CURIOUS: {  // ein Auge gross + Braue hoch, eines kleiner
+      if (side == skepSide) {
+        baseEye(ex, ey - 4, c, 1.12f);
+        fArc(ex, ey - 80, 32, 12, 1.15f * PI, 1.85f * PI, 7, c);
+      } else {
+        baseEye(ex, ey + 4, c, 0.84f);
+        fLine(ex - 26, ey - 56, ex + 26, ey - 56, 7, c);
+      }
+      break;
+    }
+    case E_LAUGH: {  // huepfende ^ ^ Lachaugen
+      int bob = (int)(4.0f * sinf(now / 70.0f));
+      fArc(ex, ey + 18 + bob, 46, 36, 1.15f * PI, 1.85f * PI, 13, c);
+      break;
+    }
+    case E_SPARKLE: {  // funkelnde Glitzersterne im Auge
+      baseEye(ex, ey, c, 1.06f);
+      int sp = 14 + (int)(4.0f * sinf(now / 120.0f + side));
+      fSparkle4(ex - 20, ey - 22, sp, COL_WHITE);
+      fSparkle4(ex + 22, ey + 16, max(6, sp - 5), COL_WHITE);
       break;
     }
     default: break;
   }
 }
 
-// ---------------------------------------------------- Mund
+// ---------------------------------------------------- Mund (breit & ausdrucksstark)
 static void drawMouthIdx(int idx, int mx, int my, uint16_t c) {
   uint16_t pink = gfx->color565(255, 110, 150);
+  uint16_t darkPink = gfx->color565(210, 65, 110);
   switch (idx) {
-    case 0:  // Katze (w)
-      fCirc(mx - 13, my, 14, c);
-      fCirc(mx + 13, my, 14, c);
-      fCirc(mx - 13, my - 6, 14, COL_BLACK);
-      fCirc(mx + 13, my - 6, 14, COL_BLACK);
+    case 0:  // Katze (w) - ca. 112 px breit
+      fArc(mx - 28, my - 8, 28, 22, 0.05f * PI, 0.95f * PI, 9, c);
+      fArc(mx + 28, my - 8, 28, 22, 0.05f * PI, 0.95f * PI, 9, c);
       break;
-    case 1:  // Fledermaus: Laecheln mit Zaehnen
-      fCirc(mx, my - 6, 30, c);
-      fCirc(mx, my - 18, 30, COL_BLACK);
-      fTri(mx - 21, my + 9, mx - 9, my + 13, mx - 15, my + 31, COL_WHITE);
-      fTri(mx + 21, my + 9, mx + 9, my + 13, mx + 15, my + 31, COL_WHITE);
+    case 1:  // Fledermaus: breites Laecheln mit Zaehnen
+      fArc(mx, my - 10, 58, 28, 0.08f * PI, 0.92f * PI, 9, c);
+      fTri(mx - 34, my + 8, mx - 18, my + 12, mx - 26, my + 32, COL_WHITE);
+      fTri(mx + 34, my + 8, mx + 18, my + 12, mx + 26, my + 32, COL_WHITE);
       break;
-    case 2:  // Laecheln
-      fCirc(mx, my - 6, 30, c);
-      fCirc(mx, my - 18, 30, COL_BLACK);
+    case 2:  // Laecheln - ca. 120 px breit
+      fArc(mx, my - 12, 60, 30, 0.08f * PI, 0.92f * PI, 10, c);
       break;
-    case 3:  // Grinsen (Halbkreis)
-      fCirc(mx, my - 10, 34, c);
-      fRect(mx - 36, my - 46, mx + 36, my - 11, COL_BLACK);
+    case 3:  // Grinsen (breiter Halbkreis mit Zunge)
+      fEll(mx, my - 4, 58, 36, c);
+      fRect(mx - 60, my - 42, mx + 60, my - 4, COL_BLACK);
+      fEll(mx, my + 20, 24, 10, pink);
       break;
-    case 4:  // Zunge raus
-      fEll(mx + 12, my + 20, 11, 18, pink);
-      fCirc(mx, my - 6, 30, c);
-      fCirc(mx, my - 18, 30, COL_BLACK);
+    case 4:  // Zunge raus - breit
+      fEll(mx + 22, my + 24, 16, 22, pink);
+      fLine(mx + 22, my + 14, mx + 22, my + 34, 3, darkPink);
+      fArc(mx, my - 12, 58, 28, 0.08f * PI, 0.92f * PI, 10, c);
       break;
     case 5:  // Staunen (o)
-      fCirc(mx, my + 6, 14, c);
-      fCirc(mx, my + 6, 7, COL_BLACK);
+      fEll(mx, my + 8, 24, 20, c);
+      fEll(mx, my + 8, 14, 11, COL_BLACK);
       break;
-    default:  // Flach
-      fRect(mx - 18, my, mx + 18, my + 5, c);
+    default:  // Flach - breit
+      fLine(mx - 48, my + 4, mx + 48, my + 4, 9, c);
   }
 }
 
 // Muender, die zu einem Ausdruck gehoeren
-static void mouthWavy(int mx, int my, uint16_t c) {  // Zickzack
-  int xs[5] = {-32, -16, 0, 16, 32}, ys[5] = {2, -6, 2, -6, 2};
-  for (int i = 0; i < 4; i++) fLine(mx + xs[i], my + ys[i], mx + xs[i + 1], my + ys[i + 1], 6, c);
+static void mouthWavy(int mx, int my, uint16_t c) {  // breiter Zickzack
+  int xs[5] = {-54, -27, 0, 27, 54}, ys[5] = {5, -7, 5, -7, 5};
+  for (int i = 0; i < 4; i++) fLine(mx + xs[i], my + ys[i], mx + xs[i + 1], my + ys[i + 1], 8, c);
 }
-static void mouthRing(int mx, int my, int r, uint16_t c) {  // kreisfoermig (o)
-  fCirc(mx, my + 6, r, c);
-  fCirc(mx, my + 6, r - 8, COL_BLACK);
+static void mouthRing(int mx, int my, int rx, int ry, uint16_t c) {  // oval (o)
+  fEll(mx, my + 6, rx, ry, c);
+  fEll(mx, my + 6, max(2, rx - 9), max(2, ry - 9), COL_BLACK);
 }
-static void mouthLine(int mx, int my, uint16_t c) {  // schiefer Strich
-  fLine(mx - 22, my + 6, mx + 22, my - 2, 6, c);
+static void mouthLine(int mx, int my, uint16_t c) {  // breiter schiefer Strich
+  fLine(mx - 44, my + 8, mx + 44, my - 4, 8, c);
 }
-static void mouthFrown(int mx, int my, uint16_t c) {  // Mundwinkel nach unten
-  fCirc(mx, my + 24, 30, c);
-  fCirc(mx, my + 36, 30, COL_BLACK);
+static void mouthFrown(int mx, int my, uint16_t c) {  // breite Mundwinkel nach unten
+  fArc(mx, my + 26, 52, 24, 1.12f * PI, 1.88f * PI, 9, c);
+}
+static void mouthShy(int mx, int my, uint16_t c) {  // verlegener kleiner Wellen-Mund
+  fArc(mx - 18, my - 2, 18, 14, 0.05f * PI, 0.95f * PI, 8, c);
+  fArc(mx + 18, my - 2, 18, 14, 0.05f * PI, 0.95f * PI, 8, c);
 }
 
-// Mund zum aktuellen Ausdruck: Normal und Freude nutzen den gewaehlten Mund
+// Mund zum aktuellen Ausdruck: Normal, Freude, Zwinkern & Glitzer nutzen den gewaehlten Mund
 static void drawMouthFor(int mx, int my, uint16_t c) {
   switch (cur) {
     case E_SQUINT:
@@ -383,16 +514,24 @@ static void drawMouthFor(int mx, int my, uint16_t c) {
       mouthWavy(mx, my, c);
       break;
     case E_STAR:
-      drawMouthIdx(3, mx, my, c);  // grosses Grinsen
+    case E_LAUGH:
+    case E_LOVE:
+      drawMouthIdx(3, mx, my, c);  // breites Grinsen
       break;
     case E_SURPRISED:
-      mouthRing(mx, my, 18, c);
+      mouthRing(mx, my, 26, 22, c);
       break;
     case E_SKEPTIC:
       mouthLine(mx, my, c);
       break;
     case E_SLEEPY:
-      mouthRing(mx, my, 13, c);
+      mouthRing(mx, my, 18, 16, c);
+      break;
+    case E_CURIOUS:
+      mouthRing(mx, my, 16, 14, c);
+      break;
+    case E_BLUSH:
+      mouthShy(mx, my, c);
       break;
     case E_ANGRY:
     case E_SAD:
@@ -409,23 +548,34 @@ static void startBlink(uint32_t now) {
   blinkT0 = now;
 }
 
-static void showExpr(Expr e, uint32_t now) {  // Ausdruck per Handy ausloesen
+static void showExpr(Expr e, uint32_t now, uint32_t durMs = 4500, int side = 0) {
   nxt = e;
   swapPending = true;
+  if (side == -1 || side == 1) {
+    skepSide = side;
+    keepSide = true;
+  } else {
+    keepSide = false;
+  }
   startBlink(now);
-  exprUntil = now + 4500;
+  exprUntil = now + durMs;
   joyUntil = 0;
 }
 
 static bool blinkable(Expr e) {  // Ausdruecke mit offenen Augen
-  return e == E_NEUTRAL || e == E_SURPRISED || e == E_SKEPTIC || e == E_SLEEPY || e == E_ANGRY || e == E_SAD;
+  return e == E_NEUTRAL || e == E_SURPRISED || e == E_SKEPTIC || e == E_SLEEPY ||
+         e == E_ANGRY || e == E_SAD || e == E_BLUSH || e == E_CURIOUS || e == E_SPARKLE;
 }
 
-static Expr pickExpr() {  // gewichtete Auswahl, Freude am haeufigsten
-  static const Expr list[] = {E_HAPPY, E_SURPRISED, E_SKEPTIC, E_SQUINT, E_STAR, E_SLEEPY, E_SPIRAL, E_CROSS, E_ANGRY, E_SAD};
-  static const uint8_t w[] = {30, 14, 14, 8, 8, 8, 5, 3, 5, 5};  // Summe 100
+static Expr pickExpr() {  // gewichtete Auswahl ueber alle 16 Reaktionen
+  static const Expr list[] = {
+    E_HAPPY, E_SURPRISED, E_SKEPTIC, E_SQUINT, E_STAR, E_SLEEPY, E_SPIRAL, E_CROSS,
+    E_ANGRY, E_SAD, E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE
+  };
+  static const uint8_t w[] = {16, 8, 8, 5, 6, 5, 3, 2, 3, 3, 8, 8, 6, 7, 6, 6};  // Summe 100
+  static const int N = sizeof(list) / sizeof(list[0]);
   int r = random(100), acc = 0;
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < N; i++) {
     acc += w[i];
     if (r < acc) return list[i];
   }
@@ -433,12 +583,24 @@ static Expr pickExpr() {  // gewichtete Auswahl, Freude am haeufigsten
 }
 
 static void update(uint32_t now) {
-  bool joy = now < joyUntil;
+  static bool wasJoy = false;
+  bool joy = (joyUntil != 0) && ((int32_t)(joyUntil - now) > 0);
 
-  if (joy) {  // Streicheln: Freude
-    if (cur != E_HAPPY) { cur = E_HAPPY; swapPending = false; }
+  if (joy) {  // Streicheln: Freude (exakt wie bisher)
+    if (cur != E_HAPPY) { cur = E_HAPPY; }
+    blinking = false;
+    lid = 1.0f;
+    swapPending = false;
     exprUntil = joyUntil;
+  } else if (wasJoy) {  // Streicheln beendet -> sauber zurueck auf Standard
+    joyUntil = 0;
+    nxt = E_NEUTRAL;
+    keepSide = false;
+    swapPending = true;
+    startBlink(now);
+    exprUntil = now + random(3500, 8000);
   }
+  wasJoy = joy;
 
   if (blinking) {  // Lid: schnell zu, kurz geschlossen, langsamer wieder auf
     uint32_t t = now - blinkT0;
@@ -447,26 +609,38 @@ static void update(uint32_t now) {
       lid = 1.0f - p * p;
     } else if (t < BLINK_CLOSE + BLINK_HOLD) {
       lid = 0.0f;
-      if (swapPending) {  // Ausdruck im geschlossenen Moment wechseln
+      if (swapPending) {
         cur = nxt;
-        if (cur == E_SKEPTIC) skepSide = random(2) ? -1 : 1;
+        if (!keepSide && (cur == E_SKEPTIC || cur == E_WINK || cur == E_CURIOUS)) skepSide = random(2) ? -1 : 1;
+        keepSide = false;
         swapPending = false;
       }
     } else if (t < BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN) {
+      if (swapPending) {  // Fallback falls Frame > BLINK_HOLD gedauert hat
+        cur = nxt;
+        if (!keepSide && (cur == E_SKEPTIC || cur == E_WINK || cur == E_CURIOUS)) skepSide = random(2) ? -1 : 1;
+        keepSide = false;
+        swapPending = false;
+      }
       float p = (t - BLINK_CLOSE - BLINK_HOLD) / (float)BLINK_OPEN;
       lid = 1.0f - (1.0f - p) * (1.0f - p);
     } else {
+      if (swapPending) {
+        cur = nxt;
+        keepSide = false;
+        swapPending = false;
+      }
       blinking = false;
       lid = 1.0f;
       // manchmal ein Doppelblinzeln
       nextBlink = (random(100) < 18) ? now + random(150, 260) : now + random(2500, 6000);
     }
-  } else if (now >= nextBlink && !joy) {
+  } else if ((int32_t)(now - nextBlink) >= 0 && !joy) {
     if (blinkable(cur)) startBlink(now);
     else nextBlink = now + random(1500, 4000);
   }
 
-  if (!blinking && !joy && now >= exprUntil) {  // naechster Ausdruck
+  if (!blinking && !joy && (int32_t)(now - exprUntil) >= 0) {  // naechster Ausdruck
     if (cur != E_NEUTRAL) {
       nxt = E_NEUTRAL;
       exprUntil = now + random(3500, 8000);
@@ -484,7 +658,7 @@ static void update(uint32_t now) {
     gx += (tx - gx) * 0.25f;
     gy += (ty - gy) * 0.25f;
   } else {
-    if (now >= nextGaze) {
+    if ((int32_t)(now - nextGaze) >= 0) {
       nextGaze = now + random(1200, 3000);
       float ntx = 0, nty = 0;
       if (random(100) >= 30) { ntx = random(-24, 25); nty = random(-14, 15); }
@@ -506,10 +680,17 @@ static void drawEyesPage(uint32_t now) {
   drawEye(-1, exL, ey, now);
   drawEye(+1, exR, ey, now);
 
-  if (cur == E_HAPPY) {  // Baeckchen
+  if (cur == E_HAPPY || cur == E_LOVE || cur == E_LAUGH || cur == E_BLUSH) {  // Baeckchen
     uint16_t pink = gfx->color565(255, 110, 150);
     fEll(exL - 4, ey + 66, 30, 12, pink);
     fEll(exR + 4, ey + 66, 30, 12, pink);
+    if (cur == E_BLUSH) {
+      uint16_t rose = gfx->color565(255, 65, 115);
+      for (int k = -1; k <= 1; k++) {
+        fLine(exL - 4 + k * 14 - 4, ey + 72, exL - 4 + k * 14 + 4, ey + 60, 3, rose);
+        fLine(exR + 4 + k * 14 - 4, ey + 72, exR + 4 + k * 14 + 4, ey + 60, 3, rose);
+      }
+    }
   }
 
   float c1 = 1.0f - lid;  // Augenlider: das obere faehrt weit, das untere nur wenig
@@ -518,8 +699,8 @@ static void drawEyesPage(uint32_t now) {
     int bot = ey + 95 - (int)(c1 * 83);
     for (int s = 0; s < 2; s++) {
       int ex = (s == 0) ? exL : exR;
-      fRect(ex - 70, ey - 100, ex + 70, top, COL_BLACK);
-      fRect(ex - 70, bot, ex + 70, ey + 100, COL_BLACK);
+      fRect(ex - 72, ey - 105, ex + 72, top, COL_BLACK);
+      fRect(ex - 72, bot, ex + 72, ey + 105, COL_BLACK);
     }
   }
   drawMouthFor(CX + (int)(gx * 0.5f), MOUTH_Y + (int)(gy * 0.4f), eyeColor());
@@ -593,6 +774,7 @@ async function load(){
  $('mouths').innerHTML=L(d.mouths,d.mouth,'mouth');
  $('exprs').innerHTML=d.exprs.map((n,i)=>`<button class=g onclick="s('expr=${i+1}')">${n}</button>`).join('');
  $('tone').value=d.tone;
+ if(d.ccol)$('cc').value=d.ccol;
 }
 load();
 </script></body></html>)HTML";
@@ -606,8 +788,10 @@ button{background:#2f7df6;color:#fff}</style></head><body><h2>DeskBuddy: WLAN</h
 <input name=pass type=password placeholder="Passwort"><button>Speichern</button></form></body></html>)HTML";
 
 static void handleState() {
+  char ccBuf[10];
+  snprintf(ccBuf, sizeof(ccBuf), "#%06lx", (unsigned long)(customCol & 0xFFFFFF));
   String j = "{\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) + ",\"col\":" + String(colIdx) +
-             ",\"tone\":" + String(tone_) + ",\"page\":" + String(page) + ",\"pal\":[";
+             ",\"ccol\":\"" + String(ccBuf) + "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) + ",\"pal\":[";
   for (int i = 0; i < PAL_N; i++) {
     char b[12];
     snprintf(b, sizeof(b), "\"#%02x%02x%02x\"", PALETTE[i].r, PALETTE[i].g, PALETTE[i].b);
@@ -621,6 +805,7 @@ static void handleState() {
   j += "],\"exprs\":[";
   for (int i = 0; i < E_COUNT - 1; i++) { if (i) j += ","; j += "\""; j += EXPR_NAMES[i]; j += "\""; }
   j += "]}";
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   server.send(200, "application/json", j);
 }
 
@@ -638,10 +823,13 @@ static void handleSet() {
     prefs.putUChar("col", colIdx);
   }
   if (server.hasArg("color")) {  // eigene Farbe als #rrggbb
-    customCol = strtoul(server.arg("color").c_str() + 1, nullptr, 16) & 0xFFFFFF;
-    colIdx = PAL_N;
-    prefs.putUInt("ccol", customCol);
-    prefs.putUChar("col", colIdx);
+    String cval = server.arg("color");
+    if (cval.length() >= 7 && cval[0] == '#') {
+      customCol = strtoul(cval.c_str() + 1, nullptr, 16) & 0xFFFFFF;
+      colIdx = PAL_N;
+      prefs.putUInt("ccol", customCol);
+      prefs.putUChar("col", colIdx);
+    }
   }
   if (server.hasArg("tone")) {
     tone_ = constrain(server.arg("tone").toInt(), 0, 2);
@@ -652,6 +840,7 @@ static void handleSet() {
     page = P_EYES;
     showExpr((Expr)constrain(server.arg("expr").toInt(), 1, E_COUNT - 1), millis());
   }
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   server.send(200, "text/plain", "ok");
 }
 
@@ -708,7 +897,7 @@ static void startNetwork() {
 
 // ---------------------------------------------------- Beruehrung
 static void handleTouch(uint32_t now) {
-  static uint32_t lastPoll = 0, lastSeen = 0, t0 = 0;
+  static uint32_t lastPoll = 0, lastSeen = 0, t0 = 0, lastTapTime = 0;
   static bool down = false;
   static int sx = 0, sy = 0, mx = 0, my = 0, sxL = 0, syL = 0;
   if (now - lastPoll < 25) return;
@@ -739,18 +928,25 @@ static void handleTouch(uint32_t now) {
 
   if (!pressed && down) {
     down = false;
-    uint32_t dur = lastSeen - t0;
+    uint32_t dur = (lastSeen >= t0) ? (lastSeen - t0) : 0;
     int moved = abs(mx - sx) + abs(my - sy);
     int dxl = lxLog - sxL, dyl = lyLog - syL;
     int ax = abs(dxl), ay = abs(dyl);
-    if (max(ax, ay) > 90) {  // Wischen: Seite wechseln
+    if (max(ax, ay) > 90 && dur < 800) {  // schnelles Wischen: Seite wechseln
       int d = (ax >= ay) ? dxl : dyl;
       page = (page + (d < 0 ? 1 : P_COUNT - 1)) % P_COUNT;
       joyUntil = 0;
     } else if (dur < 250 && moved < 30) {  // kurzes Antippen
       if (page == P_EYES) {
-        mouthSel = (mouthSel + 1) % MOUTH_N;
-        prefs.putUChar("mouth", mouthSel);
+        if (lastTapTime > 0 && (now - lastTapTime) <= 450) {
+          lastTapTime = 0;
+          showExpr(E_LOVE, now, 3800);  // Doppeltippen = Verliebt
+        } else {
+          lastTapTime = now;
+          static const Expr react[] = {E_WINK, E_CURIOUS, E_SURPRISED, E_SPARKLE, E_LAUGH, E_BLUSH};
+          Expr pick = react[random(sizeof(react) / sizeof(react[0]))];
+          showExpr(pick, now, 3200, (lxLog < CX) ? -1 : 1);
+        }
       } else if (page == P_QUOTE) {
         quoteShift++;
       }
@@ -785,6 +981,7 @@ static void handleButton(uint32_t now) {
 // ---------------------------------------------------- Setup / Loop
 void setup() {
   Serial.begin(115200);
+  randomSeed(esp_random());
   pinMode(BOOT_PIN, INPUT_PULLUP);
   prefs.begin("buddy", false);
   rotK = prefs.getUChar("rot", 1) & 3;
