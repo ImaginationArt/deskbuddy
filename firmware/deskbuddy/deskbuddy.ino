@@ -59,7 +59,9 @@ WebServer server(80);
 #define EYE_DIST 92         // Abstand Augenmitte zur Bildmitte
 #define EYE_RX 46           // Oval: Breite (Radius)
 #define EYE_RY 62           // Oval: Hoehe (Radius), senkrecht stehend
-#define BLINK_MS 240
+#define BLINK_CLOSE 110   // Lid schliesst schnell
+#define BLINK_HOLD 40     // kurz ganz zu
+#define BLINK_OPEN 200    // oeffnet langsamer
 
 struct Rgb { uint8_t r, g, b; };
 static const Rgb PALETTE[] = {
@@ -71,14 +73,14 @@ static const Rgb PALETTE[] = {
 };
 static const int PAL_N = sizeof(PALETTE) / sizeof(PALETTE[0]);  // colIdx == PAL_N: eigene Farbe
 
-enum Expr { E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS, E_COUNT };
+enum Expr { E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS, E_SURPRISED, E_SKEPTIC, E_SLEEPY, E_ANGRY, E_SAD, E_COUNT };
 enum Page { P_EYES, P_CLOCK, P_QUOTE, P_COUNT };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
 // Namen fuer die Handy-Oberflaeche (Reihenfolge wie oben)
 static const char *SHAPE_NAMES[SHAPE_N] = {"Oval", "Kreis", "Kapsel", "Katze"};
 static const char *MOUTH_NAMES[MOUTH_N] = {"Katze", "Fledermaus", "Lächeln", "Grinsen", "Zunge", "Staunen", "Flach"};
-static const char *EXPR_NAMES[E_COUNT - 1] = {"Freude", "Zusammengekniffen", "Sterne", "Spirale", "x x"};  // Expr 1..5
+static const char *EXPR_NAMES[E_COUNT - 1] = {"Freude", "Zusammengekniffen", "Sterne", "Spirale", "x x", "Erstaunt", "Skeptisch", "Müde", "Wütend", "Traurig"};  // Expr 1..10
 
 // ---------------------------------------------------- Zustand
 Preferences prefs;
@@ -91,6 +93,7 @@ static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
 static bool blinking = false, swapPending = false, touchOk = false, touching = false;
 static bool online = false, apMode = false;
 static float lid = 1.0f;        // 1 = Augen offen, 0 = zu
+static int skepSide = 1;        // welches Auge beim skeptischen Blick halb zu ist
 static uint32_t blinkT0 = 0, nextBlink = 2500, exprUntil = 3000, nextGaze = 1000, lastFrame = 0, joyUntil = 0;
 static float gx = 0, gy = 0, tx = 0, ty = 0;
 static int lxLog = CX, lyLog = CY;  // Fingerposition in Bildkoordinaten
@@ -250,6 +253,10 @@ static void baseEye(int ex, int ey, uint16_t c) {
   }
 }
 
+static void coverTop(int ex, int cutY, int ey) {  // halb geschlossenes Lid: oben schwarz ueberdecken
+  fRect(ex - 70, ey - 100, ex + 70, cutY, COL_BLACK);
+}
+
 // side: -1 = linkes Auge, +1 = rechtes Auge
 static void drawEye(int side, int ex, int ey, uint32_t now) {
   uint16_t c = eyeColor();
@@ -283,14 +290,39 @@ static void drawEye(int side, int ex, int ey, uint32_t now) {
       fLine(ex - 34, ey - 34, ex + 34, ey + 34, 14, c);
       fLine(ex - 34, ey + 34, ex + 34, ey - 34, 14, c);
       break;
+    case E_SURPRISED:  // erstaunt: weit aufgerissen
+      fEll(ex, ey, EYE_RX + 8, EYE_RY + 10, c);
+      break;
+    case E_SKEPTIC:  // ein Auge halb geschlossen
+      baseEye(ex, ey, c);
+      if (side == skepSide) coverTop(ex, ey - 8, ey);
+      break;
+    case E_SLEEPY:  // muede: beide Augen halb zu
+      baseEye(ex, ey, c);
+      coverTop(ex, ey + 8, ey);
+      break;
+    case E_ANGRY: {  // innere obere Ecke nach unten
+      baseEye(ex, ey, c);
+      int rx = EYE_RX + 8, outer = ex + side * rx, inner = ex - side * rx;
+      fTri(outer, ey - EYE_RY - 8, inner, ey - 4, inner, ey - EYE_RY - 8, COL_BLACK);
+      break;
+    }
+    case E_SAD: {  // aeussere obere Ecke nach unten, Traene
+      baseEye(ex, ey, c);
+      int rx = EYE_RX + 8, outer = ex + side * rx, inner = ex - side * rx;
+      fTri(outer, ey - 6, inner, ey - EYE_RY - 8, outer, ey - EYE_RY - 8, COL_BLACK);
+      int ty2 = ey + EYE_RY - 10 + (int)((now / 25) % 60);
+      fEll(ex + side * 30, ty2, 8, 12, gfx->color565(90, 170, 255));
+      break;
+    }
     default: break;
   }
 }
 
 // ---------------------------------------------------- Mund
-static void drawMouth(int mx, int my, uint16_t c) {
+static void drawMouthIdx(int idx, int mx, int my, uint16_t c) {
   uint16_t pink = gfx->color565(255, 110, 150);
-  switch (mouthSel) {
+  switch (idx) {
     case 0:  // Katze (w)
       fCirc(mx - 13, my, 14, c);
       fCirc(mx + 13, my, 14, c);
@@ -325,6 +357,52 @@ static void drawMouth(int mx, int my, uint16_t c) {
   }
 }
 
+// Muender, die zu einem Ausdruck gehoeren
+static void mouthWavy(int mx, int my, uint16_t c) {  // Zickzack
+  int xs[5] = {-32, -16, 0, 16, 32}, ys[5] = {2, -6, 2, -6, 2};
+  for (int i = 0; i < 4; i++) fLine(mx + xs[i], my + ys[i], mx + xs[i + 1], my + ys[i + 1], 6, c);
+}
+static void mouthRing(int mx, int my, int r, uint16_t c) {  // kreisfoermig (o)
+  fCirc(mx, my + 6, r, c);
+  fCirc(mx, my + 6, r - 8, COL_BLACK);
+}
+static void mouthLine(int mx, int my, uint16_t c) {  // schiefer Strich
+  fLine(mx - 22, my + 6, mx + 22, my - 2, 6, c);
+}
+static void mouthFrown(int mx, int my, uint16_t c) {  // Mundwinkel nach unten
+  fCirc(mx, my + 24, 30, c);
+  fCirc(mx, my + 36, 30, COL_BLACK);
+}
+
+// Mund zum aktuellen Ausdruck: Normal und Freude nutzen den gewaehlten Mund
+static void drawMouthFor(int mx, int my, uint16_t c) {
+  switch (cur) {
+    case E_SQUINT:
+    case E_SPIRAL:
+    case E_CROSS:
+      mouthWavy(mx, my, c);
+      break;
+    case E_STAR:
+      drawMouthIdx(3, mx, my, c);  // grosses Grinsen
+      break;
+    case E_SURPRISED:
+      mouthRing(mx, my, 18, c);
+      break;
+    case E_SKEPTIC:
+      mouthLine(mx, my, c);
+      break;
+    case E_SLEEPY:
+      mouthRing(mx, my, 13, c);
+      break;
+    case E_ANGRY:
+    case E_SAD:
+      mouthFrown(mx, my, c);
+      break;
+    default:
+      drawMouthIdx(mouthSel, mx, my, c);
+  }
+}
+
 // ---------------------------------------------------- Ablauf der Augen
 static void startBlink(uint32_t now) {
   blinking = true;
@@ -339,6 +417,21 @@ static void showExpr(Expr e, uint32_t now) {  // Ausdruck per Handy ausloesen
   joyUntil = 0;
 }
 
+static bool blinkable(Expr e) {  // Ausdruecke mit offenen Augen
+  return e == E_NEUTRAL || e == E_SURPRISED || e == E_SKEPTIC || e == E_SLEEPY || e == E_ANGRY || e == E_SAD;
+}
+
+static Expr pickExpr() {  // gewichtete Auswahl, Freude am haeufigsten
+  static const Expr list[] = {E_HAPPY, E_SURPRISED, E_SKEPTIC, E_SQUINT, E_STAR, E_SLEEPY, E_SPIRAL, E_CROSS, E_ANGRY, E_SAD};
+  static const uint8_t w[] = {30, 14, 14, 8, 8, 8, 5, 3, 5, 5};  // Summe 100
+  int r = random(100), acc = 0;
+  for (int i = 0; i < 10; i++) {
+    acc += w[i];
+    if (r < acc) return list[i];
+  }
+  return E_HAPPY;
+}
+
 static void update(uint32_t now) {
   bool joy = now < joyUntil;
 
@@ -347,28 +440,39 @@ static void update(uint32_t now) {
     exprUntil = joyUntil;
   }
 
-  if (blinking) {  // Blinzeln, dabei bei Bedarf den Ausdruck wechseln
-    float p = (now - blinkT0) / (float)BLINK_MS;
-    if (p >= 1.0f) {
+  if (blinking) {  // Lid: schnell zu, kurz geschlossen, langsamer wieder auf
+    uint32_t t = now - blinkT0;
+    if (t < BLINK_CLOSE) {
+      float p = t / (float)BLINK_CLOSE;
+      lid = 1.0f - p * p;
+    } else if (t < BLINK_CLOSE + BLINK_HOLD) {
+      lid = 0.0f;
+      if (swapPending) {  // Ausdruck im geschlossenen Moment wechseln
+        cur = nxt;
+        if (cur == E_SKEPTIC) skepSide = random(2) ? -1 : 1;
+        swapPending = false;
+      }
+    } else if (t < BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN) {
+      float p = (t - BLINK_CLOSE - BLINK_HOLD) / (float)BLINK_OPEN;
+      lid = 1.0f - (1.0f - p) * (1.0f - p);
+    } else {
       blinking = false;
       lid = 1.0f;
-      nextBlink = now + random(2500, 5500);
-    } else {
-      lid = fabsf(1.0f - 2.0f * p);
-      if (p >= 0.5f && swapPending) { cur = nxt; swapPending = false; }
+      // manchmal ein Doppelblinzeln
+      nextBlink = (random(100) < 18) ? now + random(150, 260) : now + random(2500, 6000);
     }
   } else if (now >= nextBlink && !joy) {
-    startBlink(now);
+    if (blinkable(cur)) startBlink(now);
+    else nextBlink = now + random(1500, 4000);
   }
 
-  if (!blinking && !joy && now >= exprUntil) {  // meist runde Augen, oefter der Bogen
+  if (!blinking && !joy && now >= exprUntil) {  // naechster Ausdruck
     if (cur != E_NEUTRAL) {
       nxt = E_NEUTRAL;
       exprUntil = now + random(3500, 8000);
     } else {
-      int r = random(100);
-      nxt = (r < 45) ? E_HAPPY : (Expr)random(E_SQUINT, E_COUNT);
-      exprUntil = now + random(1800, 3200);
+      nxt = pickExpr();
+      exprUntil = now + random(2000, 3800);
     }
     swapPending = true;
     startBlink(now);
@@ -382,8 +486,12 @@ static void update(uint32_t now) {
   } else {
     if (now >= nextGaze) {
       nextGaze = now + random(1200, 3000);
-      if (random(100) < 30) { tx = 0; ty = 0; }
-      else { tx = random(-24, 25); ty = random(-14, 15); }
+      float ntx = 0, nty = 0;
+      if (random(100) >= 30) { ntx = random(-24, 25); nty = random(-14, 15); }
+      // bei groesserem Blickwechsel oft kurz blinzeln
+      if (fabsf(ntx - tx) > 18 && !blinking && blinkable(cur) && random(100) < 35) startBlink(now);
+      tx = ntx;
+      ty = nty;
     }
     gx += (tx - gx) * 0.12f;
     gy += (ty - gy) * 0.12f;
@@ -404,38 +512,50 @@ static void drawEyesPage(uint32_t now) {
     fEll(exR + 4, ey + 66, 30, 12, pink);
   }
 
-  float c1 = 1.0f - lid;  // Augenlider
+  float c1 = 1.0f - lid;  // Augenlider: das obere faehrt weit, das untere nur wenig
   if (c1 > 0.01f) {
-    int top = ey - 95 + (int)(c1 * 95);
-    int bot = ey + 95 - (int)(c1 * 95);
+    int top = ey - 95 + (int)(c1 * 107);
+    int bot = ey + 95 - (int)(c1 * 83);
     for (int s = 0; s < 2; s++) {
       int ex = (s == 0) ? exL : exR;
       fRect(ex - 70, ey - 100, ex + 70, top, COL_BLACK);
       fRect(ex - 70, bot, ex + 70, ey + 100, COL_BLACK);
     }
   }
-  drawMouth(CX + (int)(gx * 0.5f), MOUTH_Y + (int)(gy * 0.4f), eyeColor());
+  drawMouthFor(CX + (int)(gx * 0.5f), MOUTH_Y + (int)(gy * 0.4f), eyeColor());
 }
 
 static void drawClockPage() {
   struct tm ti;
-  char buf[24];
+  char buf[32];
   bool ok = getLocalTime(&ti, 0);
   if (ok) snprintf(buf, sizeof(buf), "%02d:%02d", ti.tm_hour, ti.tm_min);
   else strcpy(buf, "--:--");
-  drawCentered(buf, 10, 140, eyeColor());
+  drawCentered(buf, 10, 90, eyeColor());
   if (ok) {
     snprintf(buf, sizeof(buf), "%s %02d.%02d.", WD[ti.tm_wday], ti.tm_mday, ti.tm_mon + 1);
-    drawCentered(buf, 4, 245, COL_WHITE);
-  } else {
-    drawCentered(online ? "Zeit wird geholt" : "keine Zeit", 3, 245, COL_GREY);
+    drawCentered(buf, 4, 185, COL_WHITE);
   }
-  if (online) {
-    drawCentered("Handy-Adresse:", 2, 330, COL_GREY);
-    drawCentered(WiFi.localIP().toString().c_str(), 2, 356, COL_GREY);
+  int y = 245;
+  if (online) {  // Adresse und Diagnose
+    snprintf(buf, sizeof(buf), "http://%s", WiFi.localIP().toString().c_str());
+    drawCentered(buf, 2, y, COL_WHITE);
+    String ss = WiFi.SSID();
+    if (ss.length() > 16) ss = ss.substring(0, 16);
+    snprintf(buf, sizeof(buf), "WLAN %s", ss.c_str());
+    drawCentered(buf, 2, y + 24, COL_GREY);
+    snprintf(buf, sizeof(buf), "Signal %d dBm", (int)WiFi.RSSI());
+    drawCentered(buf, 2, y + 48, COL_GREY);
+    snprintf(buf, sizeof(buf), "Router %s", WiFi.gatewayIP().toString().c_str());
+    drawCentered(buf, 2, y + 72, COL_GREY);
+    drawCentered(ok ? "Zeit: ok" : "Zeit: wartet auf Internet", 2, y + 96, ok ? COL_GREY : eyeColor());
+    drawCentered("Notzugang: DeskBuddy-Direkt", 1, y + 124, COL_GREY);
   } else if (apMode) {
-    drawCentered("WLAN: DeskBuddy-Setup", 2, 330, COL_GREY);
-    drawCentered("Adresse 192.168.4.1", 2, 356, COL_GREY);
+    drawCentered("WLAN: DeskBuddy-Setup", 2, 300, COL_GREY);
+    drawCentered("Adresse 192.168.4.1", 2, 326, COL_GREY);
+    if (!ok) drawCentered("keine Zeit", 3, 245, COL_GREY);
+  } else if (!ok) {
+    drawCentered("keine Zeit", 3, 245, COL_GREY);
   }
 }
 
@@ -552,12 +672,14 @@ static void startNetwork() {
   String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", "");
   if (ssid.length()) {
     showText("Verbinde WLAN...");
-    WiFi.mode(WIFI_STA);
+    WiFi.mode(WIFI_AP_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(ssid.c_str(), pass.c_str());
     uint32_t t = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(250);
     if (WiFi.status() == WL_CONNECTED) {
+      WiFi.setSleep(false);                         // schnellere Antworten
+      WiFi.softAP("DeskBuddy-Direkt", "deskbuddy");  // Notzugang: Handy direkt verbinden, 192.168.4.1
       configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.nist.gov");  // Deutschland
       MDNS.begin("deskbuddy");
       setupRoutes();
