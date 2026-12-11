@@ -1,15 +1,16 @@
 // ===================================================================
-//  Deskbuddy - Firmware Stufe 3b: Reines Bluetooth (BLE), RTC-Uhr & Kalender-Push
+//  Deskbuddy - Firmware Stufe 4: Stabiles BLE, Emotionen/Mund/Pupille-Optionen,
+//  Naechster Termin & Seitwaertsblick
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
 //  Pins laut Waveshare Hardware Reference.
 //
 //  Bedienung am Buddy
-//   Streicheln (Augen-Seite)                  = Freude
+//   Streicheln (Augen-Seite)                  = Freude (wenn Emotionen An)
 //   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
 //   Kurzes Antippen (Spruch-Seite)            = naechster Spruch
 //   Wischen                                   = Seite wechseln (Augen, Uhr, Spruch, Einstellungen)
-//   Einstellungen-Seite                       = Bluetooth ein/aus, Augenform, Farbe, Mund, Ton
-//   Kalender-Push & Zeit-Sync (BLE Android)   = Smartwatch-Termin-Popup + RTC-Uhr
+//   Einstellungen-Seite                       = Bluetooth, Emotionen, Mund, Pupille, Aussehen
+//   Kalender-Push & Zeit-Sync (BLE Android)   = Smartwatch-Termin-Popup + Naechster Termin
 //   BOOT-Taste kurz                           = naechste Augenform
 //   BOOT-Taste 1 bis 3 Sekunden halten        = naechste Farbe
 //   BOOT-Taste laenger als 3 Sekunden halten  = Anzeige um 90 Grad drehen (Neustart)
@@ -100,11 +101,12 @@ Preferences prefs;
 static uint8_t rotK = 1;        // Drehung 0..3 (je 90 Grad), 1 = USB-C unten im Buddy
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 2;  // tone_: 0 sarkastisch, 1 lieb, 2 gemischt
 static uint32_t customCol = 0x33CCFF;
-static uint8_t page = P_EYES;
+static uint8_t page = P_EYES, setPage = 0;
 static int quoteShift = 0;
 static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
 static bool blinking = false, swapPending = false, keepSide = false, touchOk = false, touching = false;
 static bool rtcOk = false;
+static bool emotionsOn = true, mouthOn = true, pupilOn = true;
 static float lid = 1.0f;        // 1 = Augen offen, 0 = zu
 static int skepSide = 1;        // welches Auge beim skeptischen Blick halb zu ist
 static uint32_t blinkT0 = 0, nextBlink = 2500, exprUntil = 3000, nextGaze = 1000, lastFrame = 0, joyUntil = 0;
@@ -118,17 +120,18 @@ static uint32_t statusMsgUntil = 0;
 static BLEServer *bleServer = nullptr;
 static BLECharacteristic *bleStateChar = nullptr;
 static bool btEnabled = true, bleConnected = false, bleInited = false, bleNeedRestartAdv = false;
-static uint32_t bleAdvT0 = 0;
+static uint32_t bleAdvT0 = 0, lastBleKeepalive = 0;
 static portMUX_TYPE bleMux = portMUX_INITIALIZER_UNLOCKED;
 static char bleNotifBuf[256] = {0};
 static volatile bool bleNotifPending = false;
 static char bleCmdBuf[192] = {0};
 static volatile bool bleCmdPending = false;
 
-// Smartwatch-Kalender-Popup
+// Smartwatch-Kalender-Popup & Naechster Termin
 struct CalNotif { bool active; String title; String timeStr; String body; uint32_t shownAt; };
 static CalNotif notif = {false, "", "", "", 0};
-static String lastEvTitle = "", lastEvTime = "";
+static String nextEvTitle = "", nextEvTime = "";
+static time_t nextEvEpoch = 0;
 
 // ---------------------------------------------------- Sprueche (ASCII, Standardschrift hat keine Umlaute)
 static const char *SARK[] = {
@@ -370,15 +373,16 @@ static void showText(const char *a, const char *b = "") {
 static inline int sc(float v, float scale) { return max(1, (int)roundf(v * scale)); }
 
 static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
-  int px = ex + (int)(gx * 0.25f);
-  int py = ey + (int)(gy * 0.25f);
+  int dxMax = sc(18, scale), dyMax = sc(12, scale);
+  int px = ex + constrain((int)(gx * 0.36f), -dxMax, dxMax);
+  int py = ey + constrain((int)(gy * 0.28f), -dyMax, dyMax);
   uint16_t light = eyeColorLight();
 
   switch (eyeShape) {
     case 1:  // Kreis (gross & niedlich)
       fCirc(ex, ey, sc(55, scale), c);
       fEll(ex, ey + sc(24, scale), sc(32, scale), sc(15, scale), light);
-      fCirc(px, py, sc(28, scale), COL_BLACK);
+      if (pupilOn) fCirc(px, py, sc(28, scale), COL_BLACK);
       break;
     case 2: {  // Kapsel
       int rx = sc(46, scale), ry = sc(62, scale);
@@ -386,149 +390,166 @@ static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
       fCirc(ex, ey - ry + rx, rx, c);
       fCirc(ex, ey + ry - rx, rx, c);
       fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), light);
-      int prx = sc(22, scale), pry = sc(32, scale);
-      fRect(px - prx, py - pry + prx, px + prx, py + pry - prx, COL_BLACK);
-      fCirc(px, py - pry + prx, prx, COL_BLACK);
-      fCirc(px, py + pry - prx, prx, COL_BLACK);
+      if (pupilOn) {
+        int prx = sc(22, scale), pry = sc(32, scale);
+        fRect(px - prx, py - pry + prx, px + prx, py + pry - prx, COL_BLACK);
+        fCirc(px, py - pry + prx, prx, COL_BLACK);
+        fCirc(px, py + pry - prx, prx, COL_BLACK);
+      }
       break;
     }
     case 3:  // Katze mit glitzerndem Schlitz
       fEll(ex, ey, sc(48, scale), sc(60, scale), c);
       fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), light);
-      fEll(px, py, sc(10, scale), sc(46, scale), COL_BLACK);
+      if (pupilOn) fEll(px, py, sc(10, scale), sc(46, scale), COL_BLACK);
       break;
     default:  // Oval (suesses Comic-Auge)
       fEll(ex, ey, sc(48, scale), sc(60, scale), c);
       fEll(ex, ey + sc(26, scale), sc(30, scale), sc(16, scale), light);
-      fEll(px, py, sc(23, scale), sc(31, scale), COL_BLACK);
+      if (pupilOn) fEll(px, py, sc(23, scale), sc(31, scale), COL_BLACK);
   }
-  // Suesser grosser + kleiner Comic-Lichtreflex
-  fCirc(px - sc(12, scale), py - sc(18, scale), sc(13, scale), COL_WHITE);
-  fCirc(px + sc(13, scale), py + sc(15, scale), sc(5, scale), COL_WHITE);
+  if (pupilOn) {
+    fCirc(px - sc(12, scale), py - sc(18, scale), sc(13, scale), COL_WHITE);
+    fCirc(px + sc(13, scale), py + sc(15, scale), sc(5, scale), COL_WHITE);
+  } else {
+    fCirc(ex - sc(16, scale), ey - sc(22, scale), sc(9, scale), COL_WHITE);
+  }
 }
 
-static void coverTop(int ex, int cutY, int ey) {  // halb geschlossenes Lid: oben schwarz ueberdecken
-  fRect(ex - 72, ey - 105, ex + 72, cutY, COL_BLACK);
+static void coverTop(int ex, int cutY, int ey, float es = 1.0f) {  // halb geschlossenes Lid: oben schwarz ueberdecken
+  fRect(ex - sc(74, es), ey - sc(108, es), ex + sc(74, es), cutY, COL_BLACK);
 }
 
 // side: -1 = linkes Auge, +1 = rechtes Auge
-static void drawEye(int side, int ex, int ey, uint32_t now) {
+static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
   uint16_t c = eyeColor();
+  float ps = (gx * side > 22.0f) ? (es * 0.92f) : es;  // leichte Seitenblick-Perspektive
   switch (cur) {
     case E_NEUTRAL:
-      baseEye(ex, ey, c);
+      baseEye(ex, ey, c, ps);
       break;
-    case E_HAPPY:  // froehlicher Bogen, exakt wie bisher
-      fEll(ex, ey + 12, 52, 44, c);
-      fEll(ex, ey + 12 + 22, 52, 44, COL_BLACK);
+    case E_HAPPY:  // froehlicher Bogen, bei normalem Mund exakt wie bisher
+      if (fabsf(es - 1.0f) < 0.01f) {
+        fEll(ex, ey + 12, 52, 44, c);
+        fEll(ex, ey + 12 + 22, 52, 44, COL_BLACK);
+      } else {
+        fEll(ex, ey + sc(12, es), sc(52, es), sc(44, es), c);
+        fEll(ex, ey + sc(34, es), sc(52, es), sc(44, es), COL_BLACK);
+      }
       break;
     case E_SQUINT: {  // > <
-      int a = ex + side * 36, tip = ex - side * 30;
-      fLine(a, ey - 40, tip, ey, 14, c);
-      fLine(tip, ey, a, ey + 40, 14, c);
+      int a = ex + side * sc(36, es), tip = ex - side * sc(30, es);
+      fLine(a, ey - sc(40, es), tip, ey, sc(14, es), c);
+      fLine(tip, ey, a, ey + sc(40, es), sc(14, es), c);
       break;
     }
     case E_STAR:
-      fStar(ex, ey, 50.0f + 4.0f * sinf(now / 180.0f), c);
-      fStar(ex, ey, 18.0f, COL_WHITE);
+      fStar(ex, ey, (50.0f + 4.0f * sinf(now / 180.0f)) * es, c);
+      fStar(ex, ey, 18.0f * es, COL_WHITE);
       break;
     case E_SPIRAL: {
       float ph = now * 0.004f;
       for (int i = 0; i < 150; i++) {
         float a = ph + i * 0.17f;
-        float r = 2.0f + i * 0.25f;
-        fCirc(ex + (int)(cosf(a) * r), ey + (int)(sinf(a) * r), 4, c);
+        float r = (2.0f + i * 0.25f) * es;
+        fCirc(ex + (int)(cosf(a) * r), ey + (int)(sinf(a) * r), sc(4, es), c);
       }
       break;
     }
     case E_CROSS:  // x x
-      fLine(ex - 34, ey - 34, ex + 34, ey + 34, 14, c);
-      fLine(ex - 34, ey + 34, ex + 34, ey - 34, 14, c);
+      fLine(ex - sc(34, es), ey - sc(34, es), ex + sc(34, es), ey + sc(34, es), sc(14, es), c);
+      fLine(ex - sc(34, es), ey + sc(34, es), ex + sc(34, es), ey - sc(34, es), sc(14, es), c);
       break;
-    case E_SURPRISED: {  // erstaunt: weit aufgerissen + winzige Pupille + Braue
-      int px = ex + (int)(gx * 0.2f), py = ey + (int)(gy * 0.2f);
-      fEll(ex, ey, 54, 68, c);
-      fCirc(px, py, 13, COL_BLACK);
-      fCirc(px - 8, py - 10, 8, COL_WHITE);
-      fCirc(px + 8, py + 8, 4, COL_WHITE);
-      fArc(ex, ey - 76, 34, 14, 1.15f * PI, 1.85f * PI, 8, c);
+    case E_SURPRISED: {  // erstaunt: weit aufgerissen + optionale Pupille + Braue
+      int px = ex + (int)(gx * 0.25f), py = ey + (int)(gy * 0.2f);
+      fEll(ex, ey, sc(54, es), sc(68, es), c);
+      if (pupilOn) {
+        fCirc(px, py, sc(13, es), COL_BLACK);
+        fCirc(px - sc(8, es), py - sc(10, es), sc(8, es), COL_WHITE);
+        fCirc(px + sc(8, es), py + sc(8, es), sc(4, es), COL_WHITE);
+      } else {
+        fCirc(ex - sc(16, es), ey - sc(24, es), sc(9, es), COL_WHITE);
+      }
+      fArc(ex, ey - sc(76, es), sc(34, es), sc(14, es), 1.15f * PI, 1.85f * PI, sc(8, es), c);
       break;
     }
     case E_SKEPTIC:  // ein Auge halb geschlossen
-      baseEye(ex, ey, c);
-      if (side == skepSide) coverTop(ex, ey - 8, ey);
+      baseEye(ex, ey, c, ps);
+      if (side == skepSide) coverTop(ex, ey - sc(8, es), ey, es);
       break;
     case E_SLEEPY:  // muede: beide Augen halb zu + schwebendes zZ
-      baseEye(ex, ey, c);
-      coverTop(ex, ey + 8, ey);
+      baseEye(ex, ey, c, ps);
+      coverTop(ex, ey + sc(8, es), ey, es);
       if (side == 1) {
-        int zy = ey - 58 - (int)((now / 45) % 28);
+        int zy = ey - sc(58, es) - (int)((now / 45) % 28);
         gfx->setTextSize(3);
         gfx->setTextColor(c);
-        gfx->setCursor(ex + 46, zy);
+        gfx->setCursor(ex + sc(46, es), zy);
         gfx->print("z");
         gfx->setTextSize(2);
-        gfx->setCursor(ex + 64, zy - 18);
+        gfx->setCursor(ex + sc(64, es), zy - 18);
         gfx->print("Z");
       }
       break;
     case E_ANGRY: {  // innere obere Ecke nach unten + Comic-Braue
-      baseEye(ex, ey, c);
-      int rx = EYE_RX + 10, outer = ex + side * rx, inner = ex - side * rx;
-      fTri(outer, ey - EYE_RY - 10, inner, ey - 4, inner, ey - EYE_RY - 10, COL_BLACK);
-      fLine(outer, ey - 74, inner, ey - 38, 10, c);
+      baseEye(ex, ey, c, ps);
+      int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
+      int outer = ex + side * rx, inner = ex - side * rx;
+      fTri(outer, ey - ry, inner, ey - sc(4, es), inner, ey - ry, COL_BLACK);
+      fLine(outer, ey - sc(74, es), inner, ey - sc(38, es), sc(10, es), c);
       break;
     }
     case E_SAD: {  // aeussere obere Ecke nach unten, schimmernd + Sorgenbraue + Traene
-      baseEye(ex, ey, c);
-      int rx = EYE_RX + 10, outer = ex + side * rx, inner = ex - side * rx;
-      fTri(outer, ey - 6, inner, ey - EYE_RY - 10, outer, ey - EYE_RY - 10, COL_BLACK);
-      fCirc(ex - side * 8, ey + 28, 7, COL_WHITE);
-      fLine(outer, ey - 44, inner, ey - 72, 9, c);
-      int ty2 = ey + EYE_RY - 10 + (int)((now / 25) % 60);
-      fEll(ex + side * 30, ty2, 8, 12, gfx->color565(90, 170, 255));
+      baseEye(ex, ey, c, ps);
+      int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
+      int outer = ex + side * rx, inner = ex - side * rx;
+      fTri(outer, ey - sc(6, es), inner, ey - ry, outer, ey - ry, COL_BLACK);
+      fCirc(ex - side * sc(8, es), ey + sc(28, es), sc(7, es), COL_WHITE);
+      fLine(outer, ey - sc(44, es), inner, ey - sc(72, es), sc(9, es), c);
+      int ty2 = ey + sc(EYE_RY - 10, es) + (int)((now / 25) % 60);
+      fEll(ex + side * sc(30, es), ty2, sc(8, es), sc(12, es), gfx->color565(90, 170, 255));
       break;
     }
     case E_LOVE: {  // pulsierende Herzaugen
-      float hs = 44.0f + 4.0f * sinf(now / 160.0f);
+      float hs = (44.0f + 4.0f * sinf(now / 160.0f)) * es;
       fHeart(ex, ey, hs, gfx->color565(255, 75, 130));
       break;
     }
     case E_WINK:  // ein Auge zwinkert suess, das andere strahlt gross
-      if (side == skepSide) fArc(ex, ey + 14, 44, 34, 1.12f * PI, 1.88f * PI, 12, c);
-      else baseEye(ex, ey, c, 1.05f);
+      if (side == skepSide) fArc(ex, ey + sc(14, es), sc(44, es), sc(34, es), 1.12f * PI, 1.88f * PI, sc(12, es), c);
+      else baseEye(ex, ey, c, ps * 1.05f);
       break;
     case E_BLUSH: {  // verlegen mit Schweisstropfen
-      baseEye(ex, ey, c, 0.96f);
+      baseEye(ex, ey, c, ps * 0.96f);
       if (side == 1) {
         int dy = (int)(3.0f * sinf(now / 140.0f));
         uint16_t drop = gfx->color565(120, 220, 255);
-        int dx = ex + 58, dy0 = ey - 34 + dy;
-        fCirc(dx, dy0 + 10, 8, drop);
-        fTri(dx - 8, dy0 + 9, dx + 8, dy0 + 9, dx, dy0 - 8, drop);
+        int dx = ex + sc(58, es), dy0 = ey - sc(34, es) + dy;
+        fCirc(dx, dy0 + sc(10, es), sc(8, es), drop);
+        fTri(dx - sc(8, es), dy0 + sc(9, es), dx + sc(8, es), dy0 + sc(9, es), dx, dy0 - sc(8, es), drop);
       }
       break;
     }
     case E_CURIOUS: {  // ein Auge gross + Braue hoch, eines kleiner
       if (side == skepSide) {
-        baseEye(ex, ey - 4, c, 1.12f);
-        fArc(ex, ey - 80, 32, 12, 1.15f * PI, 1.85f * PI, 7, c);
+        baseEye(ex, ey - sc(4, es), c, ps * 1.12f);
+        fArc(ex, ey - sc(80, es), sc(32, es), sc(12, es), 1.15f * PI, 1.85f * PI, sc(7, es), c);
       } else {
-        baseEye(ex, ey + 4, c, 0.84f);
-        fLine(ex - 26, ey - 56, ex + 26, ey - 56, 7, c);
+        baseEye(ex, ey + sc(4, es), c, ps * 0.84f);
+        fLine(ex - sc(26, es), ey - sc(56, es), ex + sc(26, es), ey - sc(56, es), sc(7, es), c);
       }
       break;
     }
     case E_LAUGH: {  // huepfende ^ ^ Lachaugen
       int bob = (int)(4.0f * sinf(now / 70.0f));
-      fArc(ex, ey + 18 + bob, 46, 36, 1.15f * PI, 1.85f * PI, 13, c);
+      fArc(ex, ey + sc(18, es) + bob, sc(46, es), sc(36, es), 1.15f * PI, 1.85f * PI, sc(13, es), c);
       break;
     }
     case E_SPARKLE: {  // funkelnde Glitzersterne im Auge
-      baseEye(ex, ey, c, 1.06f);
-      int sp = 14 + (int)(4.0f * sinf(now / 120.0f + side));
-      fSparkle4(ex - 20, ey - 22, sp, COL_WHITE);
-      fSparkle4(ex + 22, ey + 16, max(6, sp - 5), COL_WHITE);
+      baseEye(ex, ey, c, ps * 1.06f);
+      int sp = sc(14, es) + (int)(4.0f * sinf(now / 120.0f + side));
+      fSparkle4(ex - sc(20, es), ey - sc(22, es), sp, COL_WHITE);
+      fSparkle4(ex + sc(22, es), ey + sc(16, es), max(6, sp - sc(5, es)), COL_WHITE);
       break;
     }
     default: break;
@@ -670,9 +691,16 @@ static Expr pickExpr() {  // gewichtete Auswahl ueber alle 16 Reaktionen
 
 static void update(uint32_t now) {
   static bool wasJoy = false;
-  bool joy = (joyUntil != 0) && ((int32_t)(joyUntil - now) > 0);
+  bool joy = emotionsOn && (joyUntil != 0) && ((int32_t)(joyUntil - now) > 0);
 
-  if (joy) {  // Streicheln: Freude (exakt wie bisher)
+  if (!emotionsOn) {
+    joyUntil = 0;
+    wasJoy = false;
+    if (cur != E_NEUTRAL) {
+      cur = nxt = E_NEUTRAL;
+      swapPending = false;
+    }
+  } else if (joy) {  // Streicheln: Freude (exakt wie bisher)
     if (cur != E_HAPPY) { cur = E_HAPPY; }
     blinking = false;
     lid = 1.0f;
@@ -686,7 +714,7 @@ static void update(uint32_t now) {
     startBlink(now);
     exprUntil = now + random(3500, 8000);
   }
-  wasJoy = joy;
+  if (emotionsOn) wasJoy = joy;
 
   if (blinking) {  // Lid: schnell zu, kurz geschlossen, langsamer wieder auf
     uint32_t t = now - blinkT0;
@@ -696,14 +724,14 @@ static void update(uint32_t now) {
     } else if (t < BLINK_CLOSE + BLINK_HOLD) {
       lid = 0.0f;
       if (swapPending) {
-        cur = nxt;
+        cur = emotionsOn ? nxt : E_NEUTRAL;
         if (!keepSide && (cur == E_SKEPTIC || cur == E_WINK || cur == E_CURIOUS)) skepSide = random(2) ? -1 : 1;
         keepSide = false;
         swapPending = false;
       }
     } else if (t < BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN) {
       if (swapPending) {  // Fallback falls Frame > BLINK_HOLD gedauert hat
-        cur = nxt;
+        cur = emotionsOn ? nxt : E_NEUTRAL;
         if (!keepSide && (cur == E_SKEPTIC || cur == E_WINK || cur == E_CURIOUS)) skepSide = random(2) ? -1 : 1;
         keepSide = false;
         swapPending = false;
@@ -712,7 +740,7 @@ static void update(uint32_t now) {
       lid = 1.0f - (1.0f - p) * (1.0f - p);
     } else {
       if (swapPending) {
-        cur = nxt;
+        cur = emotionsOn ? nxt : E_NEUTRAL;
         keepSide = false;
         swapPending = false;
       }
@@ -726,7 +754,7 @@ static void update(uint32_t now) {
     else nextBlink = now + random(1500, 4000);
   }
 
-  if (!blinking && !joy && (int32_t)(now - exprUntil) >= 0) {  // naechster Ausdruck
+  if (emotionsOn && !blinking && !joy && (int32_t)(now - exprUntil) >= 0) {  // naechster Ausdruck
     if (cur != E_NEUTRAL) {
       nxt = E_NEUTRAL;
       exprUntil = now + random(3500, 8000);
@@ -738,58 +766,86 @@ static void update(uint32_t now) {
     startBlink(now);
   }
 
-  if (touching && page == P_EYES) {  // Blick folgt dem Finger, sonst zufaellige Ziele
-    tx = constrain((lxLog - CX) / 6, -24, 24);
-    ty = constrain((lyLog - CY) / 8, -14, 14);
+  float maxGx = mouthOn ? 46.0f : 40.0f;
+  if (touching && page == P_EYES) {  // Blick folgt dem Finger, sonst zufaellige Ziele inkl. Seitwaertsblick
+    tx = constrain((lxLog - CX) / 4, -(int)maxGx, (int)maxGx);
+    ty = constrain((lyLog - CY) / 7, -18, 18);
     gx += (tx - gx) * 0.25f;
     gy += (ty - gy) * 0.25f;
   } else {
     if ((int32_t)(now - nextGaze) >= 0) {
       nextGaze = now + random(1200, 3000);
       float ntx = 0, nty = 0;
-      if (random(100) >= 30) { ntx = random(-24, 25); nty = random(-14, 15); }
+      int mode = random(100);
+      if (mode < 28) {
+        ntx = 0; nty = 0;  // Mitte
+      } else if (mode < 54) {
+        ntx = -(float)random(30, (int)maxGx + 1);  // deutlich nach links schauen
+        nty = (float)random(-12, 13);
+      } else if (mode < 80) {
+        ntx = (float)random(30, (int)maxGx + 1);   // deutlich nach rechts schauen
+        nty = (float)random(-12, 13);
+      } else {
+        ntx = (float)random(-26, 27);
+        nty = (float)random(-20, 21);
+      }
       // bei groesserem Blickwechsel oft kurz blinzeln
-      if (fabsf(ntx - tx) > 18 && !blinking && blinkable(cur) && random(100) < 35) startBlink(now);
+      if (fabsf(ntx - tx) > 20 && !blinking && blinkable(cur) && random(100) < 35) startBlink(now);
       tx = ntx;
       ty = nty;
     }
-    gx += (tx - gx) * 0.12f;
-    gy += (ty - gy) * 0.12f;
+    gx += (tx - gx) * 0.14f;
+    gy += (ty - gy) * 0.14f;
   }
 }
 
 // ---------------------------------------------------- Seiten
 static void drawEyesPage(uint32_t now) {
-  int ey = EYES_Y + (int)gy;
-  int exL = CX - EYE_DIST + (int)gx;
-  int exR = CX + EYE_DIST + (int)gx;
-  drawEye(-1, exL, ey, now);
-  drawEye(+1, exR, ey, now);
+  float es = mouthOn ? 1.0f : 1.25f;  // groessere Augen wenn Mund ausgeschaltet ist
+  int baseY = mouthOn ? EYES_Y : CY;
+  int dist = mouthOn ? EYE_DIST : 102;
+  int ey = baseY + (int)gy;
+  int exL = CX - dist + (int)gx;
+  int exR = CX + dist + (int)gx;
+  drawEye(-1, exL, ey, now, es);
+  drawEye(+1, exR, ey, now, es);
 
   if (cur == E_HAPPY || cur == E_LOVE || cur == E_LAUGH || cur == E_BLUSH) {  // Baeckchen
     uint16_t pink = gfx->color565(255, 110, 150);
-    fEll(exL - 4, ey + 66, 30, 12, pink);
-    fEll(exR + 4, ey + 66, 30, 12, pink);
+    if (fabsf(es - 1.0f) < 0.01f) {
+      fEll(exL - 4, ey + 66, 30, 12, pink);
+      fEll(exR + 4, ey + 66, 30, 12, pink);
+    } else {
+      fEll(exL - sc(4, es), ey + sc(66, es), sc(30, es), sc(12, es), pink);
+      fEll(exR + sc(4, es), ey + sc(66, es), sc(30, es), sc(12, es), pink);
+    }
     if (cur == E_BLUSH) {
       uint16_t rose = gfx->color565(255, 65, 115);
       for (int k = -1; k <= 1; k++) {
-        fLine(exL - 4 + k * 14 - 4, ey + 72, exL - 4 + k * 14 + 4, ey + 60, 3, rose);
-        fLine(exR + 4 + k * 14 - 4, ey + 72, exR + 4 + k * 14 + 4, ey + 60, 3, rose);
+        fLine(exL - sc(4, es) + k * sc(14, es) - 4, ey + sc(72, es), exL - sc(4, es) + k * sc(14, es) + 4, ey + sc(60, es), 3, rose);
+        fLine(exR + sc(4, es) + k * sc(14, es) - 4, ey + sc(72, es), exR + sc(4, es) + k * sc(14, es) + 4, ey + sc(60, es), 3, rose);
       }
     }
   }
 
   float c1 = 1.0f - lid;  // Augenlider: das obere faehrt weit, das untere nur wenig
   if (c1 > 0.01f) {
-    int top = ey - 95 + (int)(c1 * 107);
-    int bot = ey + 95 - (int)(c1 * 83);
+    int top = ey - sc(95, es) + (int)(c1 * sc(107, es));
+    int bot = ey + sc(95, es) - (int)(c1 * sc(83, es));
+    int hw = sc(74, es), hh = sc(108, es);
     for (int s = 0; s < 2; s++) {
       int ex = (s == 0) ? exL : exR;
-      fRect(ex - 72, ey - 105, ex + 72, top, COL_BLACK);
-      fRect(ex - 72, bot, ex + 72, ey + 105, COL_BLACK);
+      fRect(ex - hw, ey - hh, ex + hw, top, COL_BLACK);
+      fRect(ex - hw, bot, ex + hw, ey + hh, COL_BLACK);
     }
   }
-  drawMouthFor(CX + (int)(gx * 0.5f), MOUTH_Y + (int)(gy * 0.4f), eyeColor());
+  if (mouthOn) drawMouthFor(CX + (int)(gx * 0.60f), MOUTH_Y + (int)(gy * 0.40f), eyeColor());
+}
+
+static bool hasUpcomingEvent() {
+  if (nextEvTitle.length() == 0) return false;
+  if (nextEvEpoch > 0 && hasValidTime() && time(nullptr) > nextEvEpoch + 900) return false;
+  return true;
 }
 
 static void drawClockPage() {
@@ -806,13 +862,15 @@ static void drawClockPage() {
   const char *btStr = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
   drawCentered(btStr, 2, 242, bleConnected ? eyeColor() : COL_GREY);
 
-  if (lastEvTitle.length() > 0) {
-    String ev = (lastEvTime.length() ? (lastEvTime + " ") : "") + lastEvTitle;
+  if (hasUpcomingEvent()) {
+    String ev = (nextEvTime.length() ? (nextEvTime + " ") : "") + nextEvTitle;
     if (ev.length() > 24) ev = ev.substring(0, 24);
-    drawCentered("Letzter Termin:", 2, 286, COL_GREY);
+    drawCentered("Naechster Termin:", 2, 286, COL_GREY);
     drawCentered(ev.c_str(), 2, 312, eyeColor());
   } else if (!ok) {
     drawCentered("Zeit per Handy-BT senden", 2, 290, COL_GREY);
+  } else {
+    drawCentered("Kein Termin anstehend", 2, 290, COL_GREY);
   }
   drawCentered("Wischen -> Einstellungen", 1, 392, COL_GREY);
 }
@@ -829,8 +887,12 @@ static void triggerCalNotif(const String &title, const String &timeStr, const St
   notif.body = asciiClean(body);
   notif.active = true;
   notif.shownAt = now;
-  lastEvTitle = notif.title;
-  lastEvTime = notif.timeStr;
+  if (nextEvTitle.length() == 0 || nextEvEpoch == 0) {
+    nextEvTitle = notif.title;
+    nextEvTime = notif.timeStr;
+    prefs.putString("nevt", nextEvTitle);
+    prefs.putString("nevtm", nextEvTime);
+  }
 }
 
 static void drawNotifOverlay(uint32_t now) {
@@ -971,19 +1033,37 @@ static void updateBleStateChar() {
   String j = "{\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) +
              ",\"col\":" + String(colIdx) + ",\"ccol\":\"" + String(ccBuf) +
              "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) +
-             ",\"bt\":" + String(btEnabled ? 1 : 0) + ",\"time\":" + String(hasValidTime() ? 1 : 0) + "}";
+             ",\"bt\":" + String(btEnabled ? 1 : 0) + ",\"time\":" + String(hasValidTime() ? 1 : 0) +
+             ",\"emo\":" + String(emotionsOn ? 1 : 0) + ",\"mon\":" + String(mouthOn ? 1 : 0) +
+             ",\"pup\":" + String(pupilOn ? 1 : 0) + "}";
   bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
   if (bleConnected && btEnabled) bleStateChar->notify();
 }
 
 class BuddyServerCallbacks : public BLEServerCallbacks {
+#if defined(CONFIG_BLUEDROID_ENABLED)
+  void onConnect(BLEServer *pSvr, esp_ble_gatts_cb_param_t *param) override {
+    if (!btEnabled) {
+      pSvr->disconnect(pSvr->getConnId());
+      return;
+    }
+    bleConnected = true;
+    lastBleKeepalive = millis();
+    if (param) {
+      // 20-60 ms Intervall, 0 Latenz, 6 s Timeout fuer stabile Android-Verbindung
+      pSvr->updateConnParams(param->connect.remote_bda, 0x10, 0x30, 0, 600);
+    }
+  }
+#else
   void onConnect(BLEServer *pSvr) override {
     if (!btEnabled) {
       pSvr->disconnect(pSvr->getConnId());
       return;
     }
     bleConnected = true;
+    lastBleKeepalive = millis();
   }
+#endif
   void onDisconnect(BLEServer *pSvr) override {
     bleConnected = false;
     if (btEnabled) {
@@ -1024,6 +1104,12 @@ class CmdCharCallbacks : public BLECharacteristicCallbacks {
 static void initBLE() {
   if (bleInited) return;
   BLEDevice::init("DeskBuddy");
+#if defined(CONFIG_BLUEDROID_ENABLED)
+  BLESecurity *sec = new BLESecurity();
+  sec->setAuthenticationMode(ESP_LE_AUTH_BOND);
+  sec->setCapability(ESP_IO_CAP_NONE);
+  sec->setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+#endif
   bleServer = BLEDevice::createServer();
   bleServer->setCallbacks(new BuddyServerCallbacks());
   BLEService *svc = bleServer->createService(BLE_SVC_UUID);
@@ -1132,9 +1218,56 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     prefs.putUChar("tone", tone_);
   } else if (k == "page") {
     page = constrain(v.toInt(), 0, P_COUNT - 1);
+    setPage = 0;
   } else if (k == "expr") {
-    page = P_EYES;
-    showExpr((Expr)constrain(v.toInt(), 1, E_COUNT - 1), now);
+    if (emotionsOn) {
+      page = P_EYES;
+      showExpr((Expr)constrain(v.toInt(), 1, E_COUNT - 1), now);
+    }
+  } else if (k == "emo") {
+    emotionsOn = (v.toInt() != 0);
+    prefs.putBool("emo", emotionsOn);
+    if (!emotionsOn) {
+      cur = nxt = E_NEUTRAL;
+      joyUntil = 0;
+      swapPending = false;
+    }
+  } else if (k == "mon") {
+    mouthOn = (v.toInt() != 0);
+    prefs.putBool("mon", mouthOn);
+  } else if (k == "pup") {
+    pupilOn = (v.toInt() != 0);
+    prefs.putBool("pup", pupilOn);
+  } else if (k == "gaze") {
+    int dir = v.toInt();
+    tx = (dir < 0) ? -42.0f : (dir > 0 ? 42.0f : 0.0f);
+    ty = 0.0f;
+    nextGaze = now + 2600;
+  } else if (k == "next") {
+    if (v.length() == 0) {
+      nextEvTitle = "";
+      nextEvTime = "";
+      nextEvEpoch = 0;
+      prefs.remove("nevt");
+      prefs.remove("nevtm");
+    } else {
+      int p1 = v.indexOf('|');
+      int p2 = (p1 >= 0) ? v.indexOf('|', p1 + 1) : -1;
+      nextEvTitle = asciiClean((p1 < 0) ? v : v.substring(0, p1));
+      nextEvTime = (p1 >= 0) ? asciiClean((p2 < 0) ? v.substring(p1 + 1) : v.substring(p1 + 1, p2)) : "";
+      nextEvEpoch = 0;
+      if (p2 >= 0) {
+        String epStr = v.substring(p2 + 1);
+        epStr.trim();
+        if (epStr.length() >= 9) {
+          int64_t ts = strtoll(epStr.c_str(), nullptr, 10);
+          if (ts > 100000000000LL) ts /= 1000;
+          if (ts > 1700000000LL) nextEvEpoch = (time_t)ts;
+        }
+      }
+      prefs.putString("nevt", nextEvTitle);
+      prefs.putString("nevtm", nextEvTime);
+    }
   } else if (k == "test") {
     triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
   } else if (k == "time") {
@@ -1146,6 +1279,10 @@ static void processBlePending(uint32_t now) {
   if (bleNeedRestartAdv && btEnabled && !bleConnected && (int32_t)(now - bleAdvT0) >= 0) {
     bleNeedRestartAdv = false;
     if (bleInited) BLEDevice::startAdvertising();
+  }
+  if (bleConnected && btEnabled && (now - lastBleKeepalive >= 15000)) {
+    lastBleKeepalive = now;
+    updateBleStateChar();
   }
 
   if (bleNotifPending) {
@@ -1233,56 +1370,106 @@ static void drawSettingsPage(uint32_t now) {
   uint16_t cardBd = gfx->color565(64, 74, 90);
   uint16_t greenBd = gfx->color565(70, 220, 140);
 
-  drawCentered("EINSTELLUNGEN", 2, 44, accent);
+  if (setPage == 0) {
+    drawCentered("EINSTELLUNGEN 1/2", 2, 42, accent);
 
-  const char *btLbl = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
-  drawBtn(73, 88, 320, 58, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
+    const char *btLbl = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
+    drawBtn(73, 82, 320, 54, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
 
-  drawTwoLineBtn(58, 160, 170, 56, cardBg, cardBd, "AUGENFORM", SHAPE_NAMES[eyeShape]);
-  gfx->fillRoundRect(238, 160, 170, 56, 10, cardBg);
-  gfx->drawRoundRect(238, 160, 170, 56, 10, cardBd);
-  gfx->setTextSize(1);
-  gfx->setTextColor(gfx->color565(165, 175, 190));
-  gfx->setCursor(238 + (170 - 30) / 2, 169);
-  gfx->print("FARBE");
-  fCirc(238 + 85, 196, 12, accent);
-  gfx->drawCircle(238 + 85, 196, 13, COL_WHITE);
+    drawTwoLineBtn(58, 148, 170, 54, cardBg, emotionsOn ? greenBd : cardBd, "EMOTIONEN", emotionsOn ? "An" : "Aus");
+    drawTwoLineBtn(238, 148, 170, 54, cardBg, mouthOn ? greenBd : cardBd, "MUND", mouthOn ? "An" : "Aus");
 
-  drawTwoLineBtn(58, 228, 170, 56, cardBg, cardBd, "MUND", MOUTH_LABELS[mouthSel]);
-  drawTwoLineBtn(238, 228, 170, 56, cardBg, cardBd, "SPRUCH-TON", TONE_LABELS[tone_]);
+    drawTwoLineBtn(58, 214, 170, 54, cardBg, pupilOn ? greenBd : cardBd, "PUPILLE", pupilOn ? "An" : "Aus");
+    drawTwoLineBtn(238, 214, 170, 54, cardBg, cardBd, "SPRUCH-TON", TONE_LABELS[tone_]);
 
-  drawBtn(93, 300, 280, 52, gfx->color565(32, 42, 58), accent, "Termin-Test", 2, COL_WHITE);
+    drawBtn(68, 282, 160, 50, gfx->color565(32, 42, 58), accent, "Termin-Test", 2, COL_WHITE);
+    drawBtn(238, 282, 160, 50, cardBg, cardBd, "Aussehen >", 2, COL_WHITE);
 
-  if (statusMsg.length() && (int32_t)(statusMsgUntil - now) > 0) {
-    drawCentered(statusMsg.c_str(), 2, 368, accent);
+    if (statusMsg.length() && (int32_t)(statusMsgUntil - now) > 0) {
+      drawCentered(statusMsg.c_str(), 2, 350, accent);
+    } else {
+      drawCentered(hasValidTime() ? "Uhr: Synchron" : "Uhr: warte auf Handy", 2, 350, COL_GREY);
+    }
+    drawCentered("BLE-Name: DeskBuddy", 1, 384, COL_GREY);
   } else {
-    drawCentered(hasValidTime() ? "Uhr: Synchron" : "Uhr: warte auf Handy", 2, 368, COL_GREY);
+    drawCentered("AUSSEHEN 2/2", 2, 42, accent);
+
+    drawTwoLineBtn(63, 96, 164, 60, cardBg, cardBd, "AUGENFORM", SHAPE_NAMES[eyeShape]);
+    gfx->fillRoundRect(239, 96, 164, 60, 10, cardBg);
+    gfx->drawRoundRect(239, 96, 164, 60, 10, cardBd);
+    gfx->setTextSize(1);
+    gfx->setTextColor(gfx->color565(165, 175, 190));
+    gfx->setCursor(239 + (164 - 30) / 2, 105);
+    gfx->print("FARBE");
+    fCirc(239 + 82, 134, 12, accent);
+    gfx->drawCircle(239 + 82, 134, 13, COL_WHITE);
+
+    drawTwoLineBtn(63, 170, 164, 60, cardBg, cardBd, "MUND-FORM", MOUTH_LABELS[mouthSel]);
+    drawTwoLineBtn(239, 170, 164, 60, cardBg, mouthOn ? greenBd : cardBd, "MUND", mouthOn ? "An" : "Aus");
+
+    drawTwoLineBtn(63, 244, 164, 60, cardBg, pupilOn ? greenBd : cardBd, "PUPILLE", pupilOn ? "An" : "Aus");
+    drawTwoLineBtn(239, 244, 164, 60, cardBg, emotionsOn ? greenBd : cardBd, "EMOTIONEN", emotionsOn ? "An" : "Aus");
+
+    drawBtn(123, 322, 220, 50, cardBg, accent, "< Zurueck (1/2)", 2, COL_WHITE);
   }
-  drawCentered("BLE-Name: DeskBuddy", 1, 398, COL_GREY);
 }
 
 static void handleSettingsTap(int x, int y, uint32_t now) {
-  if (hitRect(x, y, 73, 88, 320, 58)) {
-    setBluetoothEnabled(!btEnabled);
-    updateBleStateChar();
-  } else if (hitRect(x, y, 58, 160, 170, 56)) {
-    eyeShape = (eyeShape + 1) % SHAPE_N;
-    prefs.putUChar("shape", eyeShape);
-    updateBleStateChar();
-  } else if (hitRect(x, y, 238, 160, 170, 56)) {
-    colIdx = (colIdx + 1) % PAL_N;
-    prefs.putUChar("col", colIdx);
-    updateBleStateChar();
-  } else if (hitRect(x, y, 58, 228, 170, 56)) {
-    mouthSel = (mouthSel + 1) % MOUTH_N;
-    prefs.putUChar("mouth", mouthSel);
-    updateBleStateChar();
-  } else if (hitRect(x, y, 238, 228, 170, 56)) {
-    tone_ = (tone_ + 1) % 3;
-    prefs.putUChar("tone", tone_);
-    updateBleStateChar();
-  } else if (hitRect(x, y, 93, 300, 280, 52)) {
-    triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
+  if (setPage == 0) {
+    if (hitRect(x, y, 73, 82, 320, 54)) {
+      setBluetoothEnabled(!btEnabled);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 58, 148, 170, 54)) {
+      emotionsOn = !emotionsOn;
+      prefs.putBool("emo", emotionsOn);
+      if (!emotionsOn) { cur = nxt = E_NEUTRAL; joyUntil = 0; swapPending = false; }
+      updateBleStateChar();
+    } else if (hitRect(x, y, 238, 148, 170, 54)) {
+      mouthOn = !mouthOn;
+      prefs.putBool("mon", mouthOn);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 58, 214, 170, 54)) {
+      pupilOn = !pupilOn;
+      prefs.putBool("pup", pupilOn);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 238, 214, 170, 54)) {
+      tone_ = (tone_ + 1) % 3;
+      prefs.putUChar("tone", tone_);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 68, 282, 160, 50)) {
+      triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
+    } else if (hitRect(x, y, 238, 282, 160, 50)) {
+      setPage = 1;
+    }
+  } else {
+    if (hitRect(x, y, 63, 96, 164, 60)) {
+      eyeShape = (eyeShape + 1) % SHAPE_N;
+      prefs.putUChar("shape", eyeShape);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 239, 96, 164, 60)) {
+      colIdx = (colIdx + 1) % PAL_N;
+      prefs.putUChar("col", colIdx);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 63, 170, 164, 60)) {
+      mouthSel = (mouthSel + 1) % MOUTH_N;
+      prefs.putUChar("mouth", mouthSel);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 239, 170, 164, 60)) {
+      mouthOn = !mouthOn;
+      prefs.putBool("mon", mouthOn);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 63, 244, 164, 60)) {
+      pupilOn = !pupilOn;
+      prefs.putBool("pup", pupilOn);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 239, 244, 164, 60)) {
+      emotionsOn = !emotionsOn;
+      prefs.putBool("emo", emotionsOn);
+      if (!emotionsOn) { cur = nxt = E_NEUTRAL; joyUntil = 0; swapPending = false; }
+      updateBleStateChar();
+    } else if (hitRect(x, y, 123, 322, 220, 50)) {
+      setPage = 0;
+    }
   }
 }
 
@@ -1312,7 +1499,7 @@ static void handleTouch(uint32_t now) {
     lyLog = ly;
     if (!down) { down = true; t0 = now; sx = mx; sy = my; sxL = lx; syL = ly; }
     touching = true;
-    if (!notif.active && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;  // laenger beruehrt = Streicheln
+    if (!notif.active && emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;  // laenger beruehrt = Streicheln
   } else {
     touching = false;
   }
@@ -1326,27 +1513,30 @@ static void handleTouch(uint32_t now) {
 
     if (notif.active) {  // Smartwatch-Popup: Antippen oder Wischen schliesst sofort
       notif.active = false;
-      if (page == P_EYES) showExpr(E_SPARKLE, now, 2200);
+      if (emotionsOn && page == P_EYES) showExpr(E_SPARKLE, now, 2200);
       return;
     }
 
     if (max(ax, ay) > 90 && dur < 800) {  // schnelles Wischen: Seite wechseln
       int d = (ax >= ay) ? dxl : dyl;
       page = (page + (d < 0 ? 1 : P_COUNT - 1)) % P_COUNT;
+      setPage = 0;
       joyUntil = 0;
       updateBleStateChar();
     } else if (page == P_SETTINGS) {
       if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
     } else if (dur < 250 && moved < 30) {  // kurzes Antippen
       if (page == P_EYES) {
-        if (lastTapTime > 0 && (now - lastTapTime) <= 450) {
-          lastTapTime = 0;
-          showExpr(E_LOVE, now, 3800);  // Doppeltippen = Verliebt
-        } else {
-          lastTapTime = now;
-          static const Expr react[] = {E_WINK, E_CURIOUS, E_SURPRISED, E_SPARKLE, E_LAUGH, E_BLUSH};
-          Expr pick = react[random(sizeof(react) / sizeof(react[0]))];
-          showExpr(pick, now, 3200, (lxLog < CX) ? -1 : 1);
+        if (emotionsOn) {
+          if (lastTapTime > 0 && (now - lastTapTime) <= 450) {
+            lastTapTime = 0;
+            showExpr(E_LOVE, now, 3800);  // Doppeltippen = Verliebt
+          } else {
+            lastTapTime = now;
+            static const Expr react[] = {E_WINK, E_CURIOUS, E_SURPRISED, E_SPARKLE, E_LAUGH, E_BLUSH};
+            Expr pick = react[random(sizeof(react) / sizeof(react[0]))];
+            showExpr(pick, now, 3200, (lxLog < CX) ? -1 : 1);
+          }
         }
       } else if (page == P_QUOTE) {
         quoteShift++;
@@ -1397,6 +1587,11 @@ void setup() {
   mouthSel = prefs.getUChar("mouth", 0) % MOUTH_N;
   tone_ = prefs.getUChar("tone", 2) % 3;
   btEnabled = prefs.getBool("bt", true);
+  emotionsOn = prefs.getBool("emo", true);
+  mouthOn = prefs.getBool("mon", true);
+  pupilOn = prefs.getBool("pup", true);
+  nextEvTitle = prefs.getString("nevt", "");
+  nextEvTime = prefs.getString("nevtm", "");
 
   gfx = new Arduino_Canvas(W, H, panel, 0, 0, rotK);  // Drehung steckt im Canvas
   if (!gfx->begin()) Serial.println("Display-Init fehlgeschlagen (PSRAM aktiv?)");
