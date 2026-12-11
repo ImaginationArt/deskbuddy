@@ -118,7 +118,7 @@ struct WifiNet { String ssid; int rssi; bool enc; };
 static WifiNet wifiNets[12];
 static int wifiNetCount = 0, wifiListPage = 0;
 static bool wifiScanning = false, wifiConnecting = false;
-static uint32_t wifiConnectT0 = 0, wifiMsgUntil = 0;
+static uint32_t wifiConnectT0 = 0, wifiScanT0 = 0, wifiMsgUntil = 0;
 static String wifiMsg = "", selSsid = "", kbPass = "";
 static uint8_t kbMode = 0;  // 0=abc, 1=ABC, 2=123
 static int kbFlashIdx = -1;
@@ -190,14 +190,16 @@ static const char *pickQuote() {
 
 // ---------------------------------------------------- Zeichen-Helfer
 // Die Drehung steckt im Canvas (siehe setup), hier wird in Bildkoordinaten gezeichnet.
-static inline void touchToLogical(int &x, int &y) {  // Display -> Bild
-  int a = x, b = y;
+static inline void touchToLogical(int &x, int &y) {  // Display -> Bild (CST9217 ist 180 Grad gedreht)
+  int a = W - 1 - x, b = H - 1 - y;
   switch (rotK) {
     case 1: x = b; y = W - 1 - a; break;
     case 2: x = W - 1 - a; y = H - 1 - b; break;
     case 3: x = H - 1 - b; y = a; break;
-    default: break;
+    default: x = a; y = b; break;
   }
+  x = constrain(x, 0, W - 1);
+  y = constrain(y, 0, H - 1);
 }
 static Rgb eyeRgb() {
   if (colIdx >= PAL_N) {
@@ -892,15 +894,23 @@ static void startWifiConnect(const String &ssid, const String &pass) {
 }
 
 static void startWifiScan() {
-  if (wifiConnecting) {
+  if (!online) {
+    WiFi.setAutoReconnect(false);
     WiFi.disconnect(false);
     wifiConnecting = false;
   }
   WiFi.mode(WIFI_STA);
   WiFi.scanDelete();
-  WiFi.scanNetworks(true, false);
-  wifiScanning = true;
   wifiListPage = 0;
+  int16_t res = WiFi.scanNetworks(true, false);
+  if (res == WIFI_SCAN_FAILED) {
+    wifiScanning = false;
+    wifiMsg = "WLAN-Scan fehlgeschlagen";
+    wifiMsgUntil = millis() + 3500;
+  } else {
+    wifiScanning = true;
+    wifiScanT0 = millis();
+  }
 }
 
 static void updateWifi(uint32_t now) {
@@ -937,6 +947,11 @@ static void updateWifi(uint32_t now) {
       wifiScanning = false;
       wifiNetCount = 0;
       wifiMsg = "WLAN-Scan fehlgeschlagen";
+      wifiMsgUntil = now + 3500;
+    } else if (n == WIFI_SCAN_RUNNING && (now - wifiScanT0 > 10000)) {
+      WiFi.scanDelete();
+      wifiScanning = false;
+      wifiMsg = "Scan Timeout";
       wifiMsgUntil = now + 3500;
     }
   }
@@ -1422,6 +1437,13 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
       }
     }
     if (hitRect(x, y, 78, 334, 96, 48)) {
+      if (wifiScanning) {
+        WiFi.scanDelete();
+        wifiScanning = false;
+      }
+      if (!online && prefs.getString("ssid", "").length() > 0) {
+        WiFi.setAutoReconnect(true);
+      }
       setView = SV_MENU;
     } else if (hitRect(x, y, 184, 334, 98, 48)) {
       startWifiScan();
