@@ -1,5 +1,5 @@
 // ===================================================================
-//  Deskbuddy - Firmware Stufe 2b: Comic-Augen, Reaktionen, breite Muender
+//  Deskbuddy - Firmware Stufe 3: Display-Menue, WLAN am Display, BLE & Kalender-Push
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
 //  Pins laut Waveshare Hardware Reference.
 //
@@ -7,18 +7,21 @@
 //   Streicheln (Augen-Seite)                  = Freude
 //   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
 //   Kurzes Antippen (Spruch-Seite)            = naechster Spruch
-//   Wischen                                   = Seite wechseln (Augen, Uhr, Spruch)
+//   Wischen                                   = Seite wechseln (Augen, Uhr, Spruch, Einstellungen)
+//   Einstellungen-Seite                       = WLAN-Scan + Touch-Tastatur, Bluetooth, Aussehen
+//   Kalender-Push (BLE von Android)           = Smartwatch-Termin-Popup (Antippen = OK)
 //   BOOT-Taste kurz                           = naechste Augenform
 //   BOOT-Taste 1 bis 3 Sekunden halten        = naechste Farbe
 //   BOOT-Taste laenger als 3 Sekunden halten  = Anzeige um 90 Grad drehen (Neustart)
-//  Mund und Einstellungen ueber Handy-Oberflaeche / App (Adresse auf der Uhr-Seite).
 // ===================================================================
 #include <Arduino_GFX_Library.h>
 #include <Preferences.h>
 #include <Wire.h>
 #include <WiFi.h>
-#include <WebServer.h>
-#include <ESPmDNS.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
 #include <time.h>
 #include "TouchDrv.hpp"  // SensorLib: alle Touch-Treiber
 #ifndef CST92XX_SLAVE_ADDRESS
@@ -46,7 +49,6 @@ Arduino_DataBus *bus = new Arduino_ESP32QSPI(LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SD
 Arduino_CO5300 *panel = new Arduino_CO5300(bus, LCD_RST, 0, W, H, COL_OFFSET, 0, 0, 0);
 Arduino_Canvas *gfx = nullptr;  // Framebuffer im PSRAM, wird in setup() mit der gespeicherten Drehung angelegt
 TouchDrvCST92xx touch;
-WebServer server(80);
 
 // ---------------------------------------------------- Einstellungen
 #define COL_BLACK 0x0000
@@ -79,17 +81,19 @@ enum Expr {
   E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE,
   E_COUNT
 };
-enum Page { P_EYES, P_CLOCK, P_QUOTE, P_COUNT };
+enum Page { P_EYES, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
+enum SettingsView { SV_MENU, SV_WIFI_LIST, SV_WIFI_KB };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
-// Namen fuer die Handy-Oberflaeche (Reihenfolge wie oben)
 static const char *SHAPE_NAMES[SHAPE_N] = {"Oval", "Kreis", "Kapsel", "Katze"};
-static const char *MOUTH_NAMES[MOUTH_N] = {"Katze", "Fledermaus", "Lächeln", "Grinsen", "Zunge", "Staunen", "Flach"};
-static const char *EXPR_NAMES[E_COUNT - 1] = {
-  "Freude", "Zusammengekniffen", "Sterne", "Spirale", "x x",
-  "Erstaunt", "Skeptisch", "Müde", "Wütend", "Traurig",
-  "Verliebt", "Zwinkern", "Verlegen", "Neugierig", "Kichern", "Glitzer"
-};  // Expr 1..16
+static const char *MOUTH_LABELS[MOUTH_N] = {"Katze", "Fledermaus", "Laecheln", "Grinsen", "Zunge", "Staunen", "Flach"};
+static const char *TONE_LABELS[3] = {"Sarkast.", "Lieb", "Gemischt"};
+
+// BLE GATT UUIDs fuer Android-Kalender-Push & App-Steuerung
+#define BLE_SVC_UUID   "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
+#define BLE_NOTIF_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
+#define BLE_CMD_UUID   "beb5483e-36e1-4688-b7f5-ea07361b26a9"
+#define BLE_STATE_UUID "beb5483e-36e1-4688-b7f5-ea07361b26aa"
 
 // ---------------------------------------------------- Zustand
 Preferences prefs;
@@ -97,16 +101,44 @@ static uint8_t rotK = 1;        // Drehung 0..3 (je 90 Grad), 1 = USB-C unten im
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 2;  // tone_: 0 sarkastisch, 1 lieb, 2 gemischt
 static uint32_t customCol = 0x33CCFF;
 static uint8_t page = P_EYES;
+static SettingsView setView = SV_MENU;
 static int quoteShift = 0;
 static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
 static bool blinking = false, swapPending = false, keepSide = false, touchOk = false, touching = false;
-static bool online = false, apMode = false;
+static bool online = false, ntpConfigured = false;
 static float lid = 1.0f;        // 1 = Augen offen, 0 = zu
 static int skepSide = 1;        // welches Auge beim skeptischen Blick halb zu ist
 static uint32_t blinkT0 = 0, nextBlink = 2500, exprUntil = 3000, nextGaze = 1000, lastFrame = 0, joyUntil = 0;
 static float gx = 0, gy = 0, tx = 0, ty = 0;
 static int lxLog = CX, lyLog = CY;  // Fingerposition in Bildkoordinaten
 static const char *WD[7] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
+
+// WLAN-Auswahl & Display-Tastatur
+struct WifiNet { String ssid; int rssi; bool enc; };
+static WifiNet wifiNets[12];
+static int wifiNetCount = 0, wifiListPage = 0;
+static bool wifiScanning = false, wifiConnecting = false;
+static uint32_t wifiConnectT0 = 0, wifiMsgUntil = 0;
+static String wifiMsg = "", selSsid = "", kbPass = "";
+static uint8_t kbMode = 0;  // 0=abc, 1=ABC, 2=123
+static int kbFlashIdx = -1;
+static uint32_t kbFlashUntil = 0;
+
+// Bluetooth (BLE) Zustand & Thread-sichere Puffer
+static BLEServer *bleServer = nullptr;
+static BLECharacteristic *bleStateChar = nullptr;
+static bool btEnabled = true, bleConnected = false, bleInited = false, bleNeedRestartAdv = false;
+static uint32_t bleAdvT0 = 0;
+static portMUX_TYPE bleMux = portMUX_INITIALIZER_UNLOCKED;
+static char bleNotifBuf[256] = {0};
+static volatile bool bleNotifPending = false;
+static char bleCmdBuf[192] = {0};
+static volatile bool bleCmdPending = false;
+
+// Smartwatch-Kalender-Popup
+struct CalNotif { bool active; String title; String timeStr; String body; uint32_t shownAt; };
+static CalNotif notif = {false, "", "", "", 0};
+static String lastEvTitle = "", lastEvTime = "";
 
 // ---------------------------------------------------- Sprueche (ASCII, Standardschrift hat keine Umlaute)
 static const char *SARK[] = {
@@ -252,26 +284,77 @@ static void drawCentered(const char *s, int size, int y, uint16_t col) {
   gfx->setCursor(CX - w / 2, y);
   gfx->print(s);
 }
-static void drawWrapped(const char *s, int size, uint16_t col, int maxc) {
+static String asciiClean(const String &in) {
+  String out = "";
+  unsigned int n = in.length();
+  for (unsigned int i = 0; i < n; i++) {
+    uint8_t c = (uint8_t)in[i];
+    if (c == 0xC3 && i + 1 < n) {
+      uint8_t d = (uint8_t)in[++i];
+      if (d == 0xA4) out += "ae";
+      else if (d == 0xB6) out += "oe";
+      else if (d == 0xBC) out += "ue";
+      else if (d == 0x84) out += "Ae";
+      else if (d == 0x96) out += "Oe";
+      else if (d == 0x9C) out += "Ue";
+      else if (d == 0x9F) out += "ss";
+    } else if (c == 0xE2 && i + 2 < n && (uint8_t)in[i + 1] == 0x80) {
+      uint8_t d = (uint8_t)in[i + 2];
+      i += 2;
+      if (d == 0x93 || d == 0x94) out += "-";
+      else if (d == 0x98 || d == 0x99) out += "'";
+      else if (d == 0x9C || d == 0x9D) out += "\"";
+    } else if (c >= 32 && c <= 126) {
+      out += (char)c;
+    } else if (c == '\n' || c == '\r' || c == '\t') {
+      out += ' ';
+    }
+  }
+  out.trim();
+  return out;
+}
+static void drawWrappedAt(const char *s, int size, uint16_t col, int maxc, int centerY, int maxLines = 8) {
   String lines[8];
+  if (maxLines > 8) maxLines = 8;
   int n = 0;
   String cur_ = "", word = "";
   String t = String(s) + " ";
   for (unsigned i = 0; i < t.length(); i++) {
     char c = t[i];
     if (c != ' ') { word += c; continue; }
+    while (word.length() > (unsigned)maxc) {
+      if (cur_.length()) { if (n < maxLines) lines[n++] = cur_; cur_ = ""; }
+      if (n < maxLines) lines[n++] = word.substring(0, maxc);
+      word = word.substring(maxc);
+    }
     if (cur_.length() + word.length() + (cur_.length() ? 1 : 0) > (unsigned)maxc && cur_.length()) {
-      if (n < 8) lines[n++] = cur_;
+      if (n < maxLines) lines[n++] = cur_;
       cur_ = word;
-    } else {
+    } else if (word.length()) {
       cur_ += (cur_.length() ? " " : "") + word;
     }
     word = "";
   }
-  if (cur_.length() && n < 8) lines[n++] = cur_;
+  if (cur_.length() && n < maxLines) lines[n++] = cur_;
   int lh = size * 8 + 8;
-  int y = CY - (n * lh) / 2;
+  int y = centerY - (n * lh) / 2;
   for (int i = 0; i < n; i++) drawCentered(lines[i].c_str(), size, y + i * lh, col);
+}
+static void drawWrapped(const char *s, int size, uint16_t col, int maxc) {
+  drawWrappedAt(s, size, col, maxc, CY, 8);
+}
+static void drawBtn(int x, int y, int w, int h, uint16_t fill, uint16_t border, const char *label, int txtSize, uint16_t txtCol) {
+  gfx->fillRoundRect(x, y, w, h, 10, fill);
+  gfx->drawRoundRect(x, y, w, h, 10, border);
+  int tw = strlen(label) * 6 * txtSize;
+  int th = 8 * txtSize;
+  gfx->setTextSize(txtSize);
+  gfx->setTextColor(txtCol);
+  gfx->setCursor(x + (w - tw) / 2, y + (h - th) / 2);
+  gfx->print(label);
+}
+static bool hitRect(int px, int py, int x, int y, int w, int h) {
+  return px >= x && px < (x + w) && py >= y && py < (y + h);
 }
 static void showText(const char *a, const char *b = "") {
   gfx->fillScreen(COL_BLACK);
@@ -708,191 +791,684 @@ static void drawEyesPage(uint32_t now) {
 
 static void drawClockPage() {
   struct tm ti;
-  char buf[32];
+  char buf[40];
   bool ok = getLocalTime(&ti, 0);
   if (ok) snprintf(buf, sizeof(buf), "%02d:%02d", ti.tm_hour, ti.tm_min);
   else strcpy(buf, "--:--");
-  drawCentered(buf, 10, 90, eyeColor());
+  drawCentered(buf, 10, 82, eyeColor());
   if (ok) {
     snprintf(buf, sizeof(buf), "%s %02d.%02d.", WD[ti.tm_wday], ti.tm_mday, ti.tm_mon + 1);
-    drawCentered(buf, 4, 185, COL_WHITE);
+    drawCentered(buf, 4, 178, COL_WHITE);
   }
-  int y = 245;
-  if (online) {  // Adresse und Diagnose
-    snprintf(buf, sizeof(buf), "http://%s", WiFi.localIP().toString().c_str());
-    drawCentered(buf, 2, y, COL_WHITE);
-    String ss = WiFi.SSID();
+  int y = 236;
+  if (online) {
+    String ss = asciiClean(WiFi.SSID());
     if (ss.length() > 16) ss = ss.substring(0, 16);
-    snprintf(buf, sizeof(buf), "WLAN %s", ss.c_str());
-    drawCentered(buf, 2, y + 24, COL_GREY);
-    snprintf(buf, sizeof(buf), "Signal %d dBm", (int)WiFi.RSSI());
-    drawCentered(buf, 2, y + 48, COL_GREY);
-    snprintf(buf, sizeof(buf), "Router %s", WiFi.gatewayIP().toString().c_str());
-    drawCentered(buf, 2, y + 72, COL_GREY);
-    drawCentered(ok ? "Zeit: ok" : "Zeit: wartet auf Internet", 2, y + 96, ok ? COL_GREY : eyeColor());
-    drawCentered("Notzugang: DeskBuddy-Direkt", 1, y + 124, COL_GREY);
-  } else if (apMode) {
-    drawCentered("WLAN: DeskBuddy-Setup", 2, 300, COL_GREY);
-    drawCentered("Adresse 192.168.4.1", 2, 326, COL_GREY);
-    if (!ok) drawCentered("keine Zeit", 3, 245, COL_GREY);
-  } else if (!ok) {
-    drawCentered("keine Zeit", 3, 245, COL_GREY);
+    snprintf(buf, sizeof(buf), "WLAN: %s", ss.c_str());
+    drawCentered(buf, 2, y, COL_WHITE);
+  } else if (wifiConnecting) {
+    drawCentered("WLAN: Verbinde...", 2, y, eyeColor());
+  } else {
+    drawCentered("WLAN: nicht verbunden", 2, y, COL_GREY);
   }
+  const char *btStr = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
+  drawCentered(btStr, 2, y + 28, bleConnected ? eyeColor() : COL_GREY);
+
+  if (lastEvTitle.length() > 0) {
+    String ev = (lastEvTime.length() ? (lastEvTime + " ") : "") + lastEvTitle;
+    if (ev.length() > 24) ev = ev.substring(0, 24);
+    drawCentered("Letzter Termin:", 2, y + 64, COL_GREY);
+    drawCentered(ev.c_str(), 2, y + 88, eyeColor());
+  } else if (!ok) {
+    drawCentered("Zeit wartet auf WLAN", 2, y + 66, COL_GREY);
+  }
+  drawCentered("Wischen -> Einstellungen", 1, 396, COL_GREY);
 }
 
 static void drawQuotePage() {
   drawWrapped(pickQuote(), 3, COL_WHITE, 15);
 }
 
-// ---------------------------------------------------- Handy-Oberflaeche
-static const char CTRL_HTML[] PROGMEM = R"HTML(<!doctype html><html lang=de><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>DeskBuddy</title>
-<style>body{font-family:system-ui,sans-serif;background:#14161a;color:#eee;max-width:460px;margin:auto;padding:18px}
-h2{margin:.2em 0}h3{margin:1.4em 0 .4em;color:#9ab}
-button,select,input{font-size:17px;margin:4px 3px;padding:10px 12px;border-radius:10px;border:0;max-width:100%}
-button{background:#2f7df6;color:#fff}button.g{background:#2b2f38}button.sw{width:48px;height:48px;border:3px solid #14161a}
-button.sel{outline:3px solid #fff}input[type=color]{height:52px;width:100%;padding:2px}select{background:#242831;color:#eee}</style></head><body>
-<h2>DeskBuddy</h2>
-<h3>Augenfarbe</h3><div id=pal></div>
-<input type=color id=cc value="#33ccff" onchange="s('color='+encodeURIComponent(this.value))">
-<h3>Augenform</h3><div id=shapes></div>
-<h3>Mund</h3><div id=mouths></div>
-<h3>Ausdruck zeigen</h3><div id=exprs></div>
-<h3>Sprüche</h3>
-<select id=tone onchange="s('tone='+this.value)"><option value=2>Gemischt</option><option value=0>Sarkastisch</option><option value=1>Lieb</option></select>
-<h3>Anzeige</h3>
-<button class=g onclick="s('page=0')">Augen</button><button class=g onclick="s('page=1')">Uhr</button><button class=g onclick="s('page=2')">Spruch</button>
-<p><a href=/wifi style="color:#888">WLAN zurücksetzen</a></p>
-<script>
-const $=id=>document.getElementById(id);
-async function s(q){await fetch('/set?'+q);load();}
-async function load(){
- const d=await(await fetch('/api/state')).json();
- $('pal').innerHTML=d.pal.map((c,i)=>`<button class="sw ${i==d.col?'sel':''}" style="background:${c}" onclick="s('col=${i}')"></button>`).join('');
- const L=(arr,cur,k)=>arr.map((n,i)=>`<button class="${i==cur?'':'g'}" onclick="s('${k}=${i}')">${n}</button>`).join('');
- $('shapes').innerHTML=L(d.shapes,d.shape,'shape');
- $('mouths').innerHTML=L(d.mouths,d.mouth,'mouth');
- $('exprs').innerHTML=d.exprs.map((n,i)=>`<button class=g onclick="s('expr=${i+1}')">${n}</button>`).join('');
- $('tone').value=d.tone;
- if(d.ccol)$('cc').value=d.ccol;
+// ---------------------------------------------------- Kalender-Push Overlay
+static void triggerCalNotif(const String &title, const String &timeStr, const String &body, uint32_t now) {
+  notif.title = asciiClean(title);
+  if (notif.title.length() == 0) notif.title = "Termin";
+  notif.timeStr = asciiClean(timeStr);
+  notif.body = asciiClean(body);
+  notif.active = true;
+  notif.shownAt = now;
+  lastEvTitle = notif.title;
+  lastEvTime = notif.timeStr;
 }
-load();
-</script></body></html>)HTML";
 
-static const char SETUP_HTML[] PROGMEM = R"HTML(<!doctype html><html><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>DeskBuddy Setup</title>
-<style>body{font-family:system-ui,sans-serif;background:#14161a;color:#eee;max-width:420px;margin:auto;padding:18px}
-input,button{font-size:18px;width:100%;margin:8px 0;padding:12px;border-radius:10px;border:0;box-sizing:border-box}
-button{background:#2f7df6;color:#fff}</style></head><body><h2>DeskBuddy: WLAN</h2>
-<form action=/save method=get><input name=ssid placeholder="WLAN-Name" required>
-<input name=pass type=password placeholder="Passwort"><button>Speichern</button></form></body></html>)HTML";
+static void drawNotifOverlay(uint32_t now) {
+  float pulse = 0.5f + 0.5f * sinf(now / 180.0f);
+  Rgb base = eyeRgb();
+  uint16_t ringCol = gfx->color565(
+    (uint8_t)(base.r * (0.45f + 0.55f * pulse)),
+    (uint8_t)(base.g * (0.45f + 0.55f * pulse)),
+    (uint8_t)(base.b * (0.45f + 0.55f * pulse))
+  );
+  uint16_t accent = eyeColor();
+  gfx->drawCircle(CX, CY, 224, ringCol);
+  gfx->drawCircle(CX, CY, 221, ringCol);
 
-static void handleState() {
+  // Kleines Kalender-Icon oben
+  int ix = CX - 18, iy = 40;
+  gfx->fillRoundRect(ix, iy, 36, 34, 6, gfx->color565(28, 34, 44));
+  gfx->drawRoundRect(ix, iy, 36, 34, 6, accent);
+  gfx->fillRoundRect(ix + 1, iy + 1, 34, 11, 4, accent);
+  gfx->fillRect(ix + 8, iy - 4, 4, 8, COL_WHITE);
+  gfx->fillRect(ix + 24, iy - 4, 4, 8, COL_WHITE);
+  drawCentered("TERMIN", 2, 82, accent);
+
+  if (notif.timeStr.length() > 0) {
+    String ts = notif.timeStr;
+    if (ts.length() > 14) ts = ts.substring(0, 14);
+    int pw = max(100, (int)ts.length() * 12 + 28);
+    drawBtn(CX - pw / 2, 110, pw, 32, gfx->color565(28, 34, 44), accent, ts.c_str(), 2, COL_WHITE);
+  }
+
+  drawWrappedAt(notif.title.c_str(), 3, COL_WHITE, 14, 192, 3);
+  if (notif.body.length() > 0) {
+    drawWrappedAt(notif.body.c_str(), 2, gfx->color565(190, 200, 215), 22, 280, 3);
+  }
+  drawBtn(133, 342, 200, 52, accent, COL_WHITE, "OK", 3, COL_BLACK);
+}
+
+// ---------------------------------------------------- WLAN-Manager (Display)
+static void startWifiConnect(const String &ssid, const String &pass) {
+  if (ssid.length() == 0) return;
+  WiFi.scanDelete();
+  wifiScanning = false;
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  wifiConnecting = true;
+  wifiConnectT0 = millis();
+  online = false;
+  wifiMsg = "Verbinde WLAN...";
+  wifiMsgUntil = millis() + 16000;
+}
+
+static void startWifiScan() {
+  if (wifiConnecting) {
+    WiFi.disconnect(false);
+    wifiConnecting = false;
+  }
+  WiFi.mode(WIFI_STA);
+  WiFi.scanDelete();
+  WiFi.scanNetworks(true, false);
+  wifiScanning = true;
+  wifiListPage = 0;
+}
+
+static void updateWifi(uint32_t now) {
+  if (wifiScanning) {
+    int n = WiFi.scanComplete();
+    if (n >= 0) {
+      wifiScanning = false;
+      wifiNetCount = 0;
+      for (int i = 0; i < n && wifiNetCount < 12; i++) {
+        String ss = WiFi.SSID(i);
+        if (ss.length() == 0) continue;
+        bool dup = false;
+        for (int k = 0; k < wifiNetCount; k++) {
+          if (wifiNets[k].ssid == ss) { dup = true; break; }
+        }
+        if (dup) continue;
+        wifiNets[wifiNetCount].ssid = ss;
+        wifiNets[wifiNetCount].rssi = WiFi.RSSI(i);
+        wifiNets[wifiNetCount].enc = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+        wifiNetCount++;
+      }
+      // Nach Signalstaerke sortieren
+      for (int i = 0; i < wifiNetCount - 1; i++) {
+        for (int j = i + 1; j < wifiNetCount; j++) {
+          if (wifiNets[j].rssi > wifiNets[i].rssi) {
+            WifiNet tmp = wifiNets[i];
+            wifiNets[i] = wifiNets[j];
+            wifiNets[j] = tmp;
+          }
+        }
+      }
+      WiFi.scanDelete();
+    } else if (n == WIFI_SCAN_FAILED) {
+      wifiScanning = false;
+      wifiNetCount = 0;
+      wifiMsg = "WLAN-Scan fehlgeschlagen";
+      wifiMsgUntil = now + 3500;
+    }
+  }
+
+  wl_status_t st = WiFi.status();
+  if (st == WL_CONNECTED) {
+    if (!online) {
+      online = true;
+      wifiConnecting = false;
+      WiFi.setSleep(false);
+      if (!ntpConfigured) {
+        configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.nist.gov");
+        ntpConfigured = true;
+      }
+      wifiMsg = "WLAN verbunden!";
+      wifiMsgUntil = now + 3500;
+    }
+  } else {
+    online = false;
+    if (wifiConnecting && (now - wifiConnectT0 > 15000)) {
+      wifiConnecting = false;
+      wifiMsg = "WLAN fehlgeschlagen";
+      wifiMsgUntil = now + 4500;
+    }
+  }
+}
+
+// ---------------------------------------------------- Bluetooth (BLE)
+static void updateBleStateChar() {
+  if (!bleInited || !bleStateChar) return;
   char ccBuf[10];
   snprintf(ccBuf, sizeof(ccBuf), "#%06lx", (unsigned long)(customCol & 0xFFFFFF));
-  String j = "{\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) + ",\"col\":" + String(colIdx) +
-             ",\"ccol\":\"" + String(ccBuf) + "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) + ",\"pal\":[";
-  for (int i = 0; i < PAL_N; i++) {
-    char b[12];
-    snprintf(b, sizeof(b), "\"#%02x%02x%02x\"", PALETTE[i].r, PALETTE[i].g, PALETTE[i].b);
-    if (i) j += ",";
-    j += b;
-  }
-  j += "],\"shapes\":[";
-  for (int i = 0; i < SHAPE_N; i++) { if (i) j += ","; j += "\""; j += SHAPE_NAMES[i]; j += "\""; }
-  j += "],\"mouths\":[";
-  for (int i = 0; i < MOUTH_N; i++) { if (i) j += ","; j += "\""; j += MOUTH_NAMES[i]; j += "\""; }
-  j += "],\"exprs\":[";
-  for (int i = 0; i < E_COUNT - 1; i++) { if (i) j += ","; j += "\""; j += EXPR_NAMES[i]; j += "\""; }
-  j += "]}";
-  server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.send(200, "application/json", j);
+  String ss = asciiClean(WiFi.SSID());
+  ss.replace("\"", "_");
+  ss.replace("\\", "_");
+  String j = "{\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) +
+             ",\"col\":" + String(colIdx) + ",\"ccol\":\"" + String(ccBuf) +
+             "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) +
+             ",\"wifi\":" + String(online ? 1 : 0) + ",\"ssid\":\"" + ss +
+             "\",\"bt\":" + String(btEnabled ? 1 : 0) + "}";
+  bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
+  if (bleConnected && btEnabled) bleStateChar->notify();
 }
 
-static void handleSet() {
-  if (server.hasArg("shape")) {
-    eyeShape = constrain(server.arg("shape").toInt(), 0, SHAPE_N - 1);
+class BuddyServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer *pSvr) override {
+    if (!btEnabled) {
+      pSvr->disconnect(pSvr->getConnId());
+      return;
+    }
+    bleConnected = true;
+  }
+  void onDisconnect(BLEServer *pSvr) override {
+    bleConnected = false;
+    if (btEnabled) {
+      bleNeedRestartAdv = true;
+      bleAdvT0 = millis() + 300;
+    }
+  }
+};
+
+class NotifCharCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *pChar) override {
+    size_t len = pChar->getLength();
+    const uint8_t *data = pChar->getData();
+    if (!data || len == 0) return;
+    size_t n = (len < sizeof(bleNotifBuf) - 1) ? len : (sizeof(bleNotifBuf) - 1);
+    portENTER_CRITICAL(&bleMux);
+    memcpy(bleNotifBuf, data, n);
+    bleNotifBuf[n] = '\0';
+    bleNotifPending = true;
+    portEXIT_CRITICAL(&bleMux);
+  }
+};
+
+class CmdCharCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *pChar) override {
+    size_t len = pChar->getLength();
+    const uint8_t *data = pChar->getData();
+    if (!data || len == 0) return;
+    size_t n = (len < sizeof(bleCmdBuf) - 1) ? len : (sizeof(bleCmdBuf) - 1);
+    portENTER_CRITICAL(&bleMux);
+    memcpy(bleCmdBuf, data, n);
+    bleCmdBuf[n] = '\0';
+    bleCmdPending = true;
+    portEXIT_CRITICAL(&bleMux);
+  }
+};
+
+static void initBLE() {
+  if (bleInited) return;
+  BLEDevice::init("DeskBuddy");
+  bleServer = BLEDevice::createServer();
+  bleServer->setCallbacks(new BuddyServerCallbacks());
+  BLEService *svc = bleServer->createService(BLE_SVC_UUID);
+
+  BLECharacteristic *notifChar = svc->createCharacteristic(
+    BLE_NOTIF_UUID,
+    BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR
+  );
+  notifChar->setCallbacks(new NotifCharCallbacks());
+
+  BLECharacteristic *cmdChar = svc->createCharacteristic(
+    BLE_CMD_UUID,
+    BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR
+  );
+  cmdChar->setCallbacks(new CmdCharCallbacks());
+
+  bleStateChar = svc->createCharacteristic(
+    BLE_STATE_UUID,
+    BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY
+  );
+  bleStateChar->addDescriptor(new BLE2902());
+
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(BLE_SVC_UUID);
+  adv->setScanResponse(true);
+  adv->setMinPreferred(0x06);
+  adv->setMinPreferred(0x12);
+  bleInited = true;
+  updateBleStateChar();
+  BLEDevice::startAdvertising();
+}
+
+static void setBluetoothEnabled(bool en) {
+  btEnabled = en;
+  prefs.putBool("bt", btEnabled);
+  if (btEnabled) {
+    if (!bleInited) initBLE();
+    else {
+      updateBleStateChar();
+      BLEDevice::startAdvertising();
+    }
+  } else {
+    bleNeedRestartAdv = false;
+    if (bleInited) {
+      BLEDevice::getAdvertising()->stop();
+      if (bleConnected && bleServer) {
+        bleServer->disconnect(bleServer->getConnId());
+      }
+      bleConnected = false;
+    }
+  }
+}
+
+static String jsonField(const String &json, const char *key) {
+  String pat = "\"" + String(key) + "\"";
+  int p = json.indexOf(pat);
+  if (p < 0) return "";
+  p = json.indexOf(':', p + pat.length());
+  if (p < 0) return "";
+  p++;
+  while (p < (int)json.length() && (json[p] == ' ' || json[p] == '\t')) p++;
+  if (p >= (int)json.length() || json[p] != '"') return "";
+  p++;
+  String res = "";
+  while (p < (int)json.length()) {
+    char c = json[p++];
+    if (c == '\\' && p < (int)json.length()) {
+      char e = json[p++];
+      if (e == 'n') res += ' ';
+      else res += e;
+    } else if (c == '"') {
+      break;
+    } else {
+      res += c;
+    }
+  }
+  return res;
+}
+
+static void applyBleCommand(const String &kv, uint32_t now) {
+  int eq = kv.indexOf('=');
+  if (eq <= 0) return;
+  String k = kv.substring(0, eq);
+  String v = kv.substring(eq + 1);
+  k.trim();
+  v.trim();
+  if (k == "shape") {
+    eyeShape = constrain(v.toInt(), 0, SHAPE_N - 1);
     prefs.putUChar("shape", eyeShape);
-  }
-  if (server.hasArg("mouth")) {
-    mouthSel = constrain(server.arg("mouth").toInt(), 0, MOUTH_N - 1);
+  } else if (k == "mouth") {
+    mouthSel = constrain(v.toInt(), 0, MOUTH_N - 1);
     prefs.putUChar("mouth", mouthSel);
-  }
-  if (server.hasArg("col")) {
-    colIdx = constrain(server.arg("col").toInt(), 0, PAL_N - 1);
+  } else if (k == "col") {
+    colIdx = constrain(v.toInt(), 0, PAL_N - 1);
     prefs.putUChar("col", colIdx);
-  }
-  if (server.hasArg("color")) {  // eigene Farbe als #rrggbb
-    String cval = server.arg("color");
-    if (cval.length() >= 7 && cval[0] == '#') {
-      customCol = strtoul(cval.c_str() + 1, nullptr, 16) & 0xFFFFFF;
+  } else if (k == "color") {
+    if (v.length() >= 7 && v[0] == '#') {
+      customCol = strtoul(v.c_str() + 1, nullptr, 16) & 0xFFFFFF;
       colIdx = PAL_N;
       prefs.putUInt("ccol", customCol);
       prefs.putUChar("col", colIdx);
     }
-  }
-  if (server.hasArg("tone")) {
-    tone_ = constrain(server.arg("tone").toInt(), 0, 2);
+  } else if (k == "tone") {
+    tone_ = constrain(v.toInt(), 0, 2);
     prefs.putUChar("tone", tone_);
-  }
-  if (server.hasArg("page")) page = constrain(server.arg("page").toInt(), 0, P_COUNT - 1);
-  if (server.hasArg("expr")) {
+  } else if (k == "page") {
+    page = constrain(v.toInt(), 0, P_COUNT - 1);
+    setView = SV_MENU;
+  } else if (k == "expr") {
     page = P_EYES;
-    showExpr((Expr)constrain(server.arg("expr").toInt(), 1, E_COUNT - 1), millis());
-  }
-  server.sendHeader("Access-Control-Allow-Origin", "*");
-  server.send(200, "text/plain", "ok");
-}
-
-static void setupRoutes() {
-  server.on("/", []() { server.send_P(200, "text/html", CTRL_HTML); });
-  server.on("/set", handleSet);
-  server.on("/api/state", handleState);
-  server.on("/wifi", []() {
-    prefs.remove("ssid");
-    prefs.remove("pass");
-    server.send(200, "text/plain", "WLAN geloescht, starte neu...");
-    delay(500);
-    ESP.restart();
-  });
-}
-
-static void startNetwork() {
-  String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", "");
-  if (ssid.length()) {
-    showText("Verbinde WLAN...");
-    WiFi.mode(WIFI_AP_STA);
-    WiFi.setAutoReconnect(true);
-    WiFi.begin(ssid.c_str(), pass.c_str());
-    uint32_t t = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) delay(250);
-    if (WiFi.status() == WL_CONNECTED) {
-      WiFi.setSleep(false);                         // schnellere Antworten
-      WiFi.softAP("DeskBuddy-Direkt", "deskbuddy");  // Notzugang: Handy direkt verbinden, 192.168.4.1
-      configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.nist.gov");  // Deutschland
-      MDNS.begin("deskbuddy");
-      setupRoutes();
-      server.begin();
-      online = true;
-      showText("Handy-Adresse:", WiFi.localIP().toString().c_str());
-      delay(5000);
-      return;
+    showExpr((Expr)constrain(v.toInt(), 1, E_COUNT - 1), now);
+  } else if (k == "test") {
+    triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
+  } else if (k == "wifi") {
+    int bar = v.indexOf('|');
+    String ss = (bar >= 0) ? v.substring(0, bar) : v;
+    String pw = (bar >= 0) ? v.substring(bar + 1) : "";
+    if (ss.length() > 0) {
+      prefs.putString("ssid", ss);
+      prefs.putString("pass", pw);
+      startWifiConnect(ss, pw);
     }
   }
-  apMode = true;
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP("DeskBuddy-Setup");
-  server.on("/", []() { server.send_P(200, "text/html", SETUP_HTML); });
-  server.on("/save", []() {
-    prefs.putString("ssid", server.arg("ssid"));
-    prefs.putString("pass", server.arg("pass"));
-    server.send(200, "text/plain", "Gespeichert, starte neu...");
-    delay(500);
-    ESP.restart();
-  });
-  server.begin();
-  showText("WLAN: DeskBuddy-Setup", "192.168.4.1");
-  delay(6000);
+}
+
+static void processBlePending(uint32_t now) {
+  if (bleNeedRestartAdv && btEnabled && !bleConnected && (int32_t)(now - bleAdvT0) >= 0) {
+    bleNeedRestartAdv = false;
+    if (bleInited) BLEDevice::startAdvertising();
+  }
+
+  if (bleNotifPending) {
+    char local[sizeof(bleNotifBuf)];
+    portENTER_CRITICAL(&bleMux);
+    strncpy(local, bleNotifBuf, sizeof(local) - 1);
+    local[sizeof(local) - 1] = '\0';
+    bleNotifPending = false;
+    portEXIT_CRITICAL(&bleMux);
+
+    String raw = String(local);
+    raw.trim();
+    if (raw.length() > 0) {
+      if (raw.startsWith("{")) {
+        String app = jsonField(raw, "app");
+        bool allow = true;
+        if (app.length() > 0) {
+          String appLow = app;
+          appLow.toLowerCase();
+          allow = (appLow.indexOf("calendar") >= 0 || appLow.indexOf("kalender") >= 0);
+        }
+        if (allow) {
+          String title = jsonField(raw, "title");
+          String timeStr = jsonField(raw, "time");
+          String body = jsonField(raw, "msg");
+          if (body.length() == 0) body = jsonField(raw, "body");
+          if (body.length() == 0) body = jsonField(raw, "text");
+          triggerCalNotif(title, timeStr, body, now);
+        }
+      } else {
+        int p1 = raw.indexOf('|');
+        if (p1 < 0) {
+          triggerCalNotif(raw, "", "", now);
+        } else {
+          int p2 = raw.indexOf('|', p1 + 1);
+          if (p2 < 0) triggerCalNotif(raw.substring(0, p1), "", raw.substring(p1 + 1), now);
+          else triggerCalNotif(raw.substring(0, p1), raw.substring(p1 + 1, p2), raw.substring(p2 + 1), now);
+        }
+      }
+    }
+  }
+
+  if (bleCmdPending) {
+    char local[sizeof(bleCmdBuf)];
+    portENTER_CRITICAL(&bleMux);
+    strncpy(local, bleCmdBuf, sizeof(local) - 1);
+    local[sizeof(local) - 1] = '\0';
+    bleCmdPending = false;
+    portEXIT_CRITICAL(&bleMux);
+
+    String raw = String(local);
+    raw.replace("\r", "");
+    raw.replace("\n", "&");
+    int start = 0;
+    while (start < (int)raw.length()) {
+      int amp = raw.indexOf('&', start);
+      String part = (amp < 0) ? raw.substring(start) : raw.substring(start, amp);
+      applyBleCommand(part, now);
+      if (amp < 0) break;
+      start = amp + 1;
+    }
+    updateBleStateChar();
+  }
+}
+
+// ---------------------------------------------------- Einstellungen am Display
+static const char *KB_ROWS[3][3] = {
+  {"qwertzuio", "pasdfghjkl", "yxcvbnm-"},
+  {"QWERTZUIO", "PASDFGHJKL", "YXCVBNM_"},
+  {"123456789", "0!@#$%&*()", ".-_/!?+@"}
+};
+static const int KB_X0[3] = {50, 29, 51};
+static const int KB_Y0[3] = {118, 170, 222};
+static const int KB_KW[3] = {38, 38, 42};
+static const int KB_KG[3] = {3, 3, 4};
+
+static void drawWifiBars(int x, int y, int rssi, uint16_t col) {
+  int bars = (rssi > -60) ? 3 : (rssi > -75 ? 2 : 1);
+  for (int b = 0; b < 3; b++) {
+    int bh = 6 + b * 5;
+    uint16_t c = (b < bars) ? col : gfx->color565(65, 72, 85);
+    gfx->fillRect(x + b * 6, y + 16 - bh, 4, bh, c);
+  }
+}
+
+static void drawTwoLineBtn(int x, int y, int w, int h, uint16_t fill, uint16_t border, const char *topLbl, const char *valLbl) {
+  gfx->fillRoundRect(x, y, w, h, 10, fill);
+  gfx->drawRoundRect(x, y, w, h, 10, border);
+  int tw1 = strlen(topLbl) * 6;
+  gfx->setTextSize(1);
+  gfx->setTextColor(gfx->color565(165, 175, 190));
+  gfx->setCursor(x + (w - tw1) / 2, y + 8);
+  gfx->print(topLbl);
+  int tw2 = strlen(valLbl) * 12;
+  gfx->setTextSize(2);
+  gfx->setTextColor(COL_WHITE);
+  gfx->setCursor(x + (w - tw2) / 2, y + 24);
+  gfx->print(valLbl);
+}
+
+static void drawSettingsPage(uint32_t now) {
+  uint16_t accent = eyeColor();
+  uint16_t cardBg = gfx->color565(26, 31, 40);
+  uint16_t cardBd = gfx->color565(64, 74, 90);
+  uint16_t greenBd = gfx->color565(70, 220, 140);
+
+  if (setView == SV_MENU) {
+    drawCentered("EINSTELLUNGEN", 2, 42, accent);
+
+    String wlLbl = online ? ("WLAN: " + asciiClean(WiFi.SSID())) :
+                   (wifiConnecting ? "WLAN: Verbinde..." : "WLAN: Einrichten >");
+    if (wlLbl.length() > 23) wlLbl = wlLbl.substring(0, 23);
+    drawBtn(83, 84, 300, 54, cardBg, online ? greenBd : cardBd, wlLbl.c_str(), 2, COL_WHITE);
+
+    const char *btLbl = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
+    drawBtn(68, 148, 330, 54, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
+
+    drawTwoLineBtn(58, 212, 170, 52, cardBg, cardBd, "AUGENFORM", SHAPE_NAMES[eyeShape]);
+    gfx->fillRoundRect(238, 212, 170, 52, 10, cardBg);
+    gfx->drawRoundRect(238, 212, 170, 52, 10, cardBd);
+    gfx->setTextSize(1);
+    gfx->setTextColor(gfx->color565(165, 175, 190));
+    gfx->setCursor(238 + (170 - 30) / 2, 220);
+    gfx->print("FARBE");
+    fCirc(238 + 85, 246, 12, accent);
+    gfx->drawCircle(238 + 85, 246, 13, COL_WHITE);
+
+    drawTwoLineBtn(58, 274, 170, 52, cardBg, cardBd, "MUND", MOUTH_LABELS[mouthSel]);
+    drawTwoLineBtn(238, 274, 170, 52, cardBg, cardBd, "SPRUCH-TON", TONE_LABELS[tone_]);
+
+    drawBtn(93, 338, 280, 48, gfx->color565(32, 42, 58), accent, "Termin-Test", 2, COL_WHITE);
+
+    if (wifiMsg.length() && (int32_t)(wifiMsgUntil - now) > 0) {
+      drawCentered(wifiMsg.c_str(), 2, 400, accent);
+    } else {
+      drawCentered("BLE-Name: DeskBuddy", 1, 404, COL_GREY);
+    }
+  } else if (setView == SV_WIFI_LIST) {
+    drawCentered("WLAN waehlen", 2, 38, accent);
+    if (wifiScanning) {
+      drawCentered("Suche WLANs...", 2, 190, COL_WHITE);
+    } else if (wifiNetCount == 0) {
+      drawCentered("Keine WLANs gefunden", 2, 190, COL_GREY);
+    } else {
+      int start = wifiListPage * 4;
+      for (int r = 0; r < 4; r++) {
+        int idx = start + r;
+        if (idx >= wifiNetCount) break;
+        int ry = 84 + r * 60;
+        bool isCur = online && (wifiNets[idx].ssid == WiFi.SSID());
+        gfx->fillRoundRect(78, ry, 310, 50, 10, cardBg);
+        gfx->drawRoundRect(78, ry, 310, 50, 10, isCur ? greenBd : cardBd);
+        String ss = asciiClean(wifiNets[idx].ssid);
+        if (ss.length() > 15) ss = ss.substring(0, 15);
+        gfx->setTextSize(2);
+        gfx->setTextColor(COL_WHITE);
+        gfx->setCursor(92, ry + 17);
+        gfx->print(ss.c_str());
+        if (wifiNets[idx].enc) {
+          gfx->setCursor(326, ry + 17);
+          gfx->setTextColor(COL_GREY);
+          gfx->print("*");
+        }
+        drawWifiBars(350, ry + 17, wifiNets[idx].rssi, isCur ? greenBd : accent);
+      }
+    }
+    drawBtn(78, 334, 96, 48, cardBg, cardBd, "Zurueck", 2, COL_WHITE);
+    drawBtn(184, 334, 98, 48, cardBg, accent, "Neu", 2, COL_WHITE);
+    drawBtn(292, 334, 96, 48, cardBg, (wifiNetCount > 4) ? cardBd : gfx->color565(35, 40, 48), "Mehr", 2,
+            (wifiNetCount > 4) ? COL_WHITE : COL_GREY);
+    if (prefs.getString("ssid", "").length() > 0) {
+      drawBtn(148, 392, 170, 34, gfx->color565(55, 24, 28), gfx->color565(200, 80, 90), "WLAN trennen", 2, COL_WHITE);
+    }
+  } else if (setView == SV_WIFI_KB) {
+    String hdr = asciiClean(selSsid);
+    if (hdr.length() > 20) hdr = hdr.substring(0, 20);
+    drawCentered(hdr.c_str(), 2, 34, accent);
+
+    gfx->fillRoundRect(93, 66, 280, 42, 8, gfx->color565(18, 22, 28));
+    gfx->drawRoundRect(93, 66, 280, 42, 8, accent);
+    String vis = kbPass;
+    if (vis.length() > 17) vis = vis.substring(vis.length() - 17);
+    vis += "_";
+    gfx->setTextSize(2);
+    gfx->setTextColor(COL_WHITE);
+    gfx->setCursor(105, 79);
+    gfx->print(vis.c_str());
+
+    bool flashOn = (kbFlashIdx >= 0) && ((int32_t)(kbFlashUntil - now) > 0);
+    int kIdx = 0;
+    for (int r = 0; r < 3; r++) {
+      const char *rowStr = KB_ROWS[kbMode][r];
+      int len = strlen(rowStr);
+      for (int c = 0; c < len; c++) {
+        int kx = KB_X0[r] + c * (KB_KW[r] + KB_KG[r]);
+        char lbl[2] = {rowStr[c], '\0'};
+        bool lit = flashOn && (kIdx == kbFlashIdx);
+        drawBtn(kx, KB_Y0[r], KB_KW[r], 46, lit ? accent : cardBg, lit ? COL_WHITE : cardBd, lbl, 2, lit ? COL_BLACK : COL_WHITE);
+        kIdx++;
+      }
+    }
+
+    const char *modeLbl = (kbMode == 0) ? "ABC" : ((kbMode == 1) ? "123" : "abc");
+    drawBtn(63, 278, 86, 46, cardBg, cardBd, modeLbl, 2, accent);
+    drawBtn(157, 278, 142, 46, cardBg, cardBd, "Leer", 2, COL_WHITE);
+    drawBtn(307, 278, 96, 46, cardBg, cardBd, "<-", 2, COL_WHITE);
+
+    drawBtn(93, 336, 130, 50, cardBg, cardBd, "Abbruch", 2, COL_WHITE);
+    drawBtn(233, 336, 140, 50, gfx->color565(25, 65, 50), greenBd, "Verbinden", 2, COL_WHITE);
+  }
+}
+
+static void handleSettingsTap(int x, int y, uint32_t now) {
+  if (setView == SV_MENU) {
+    if (hitRect(x, y, 83, 84, 300, 54)) {
+      setView = SV_WIFI_LIST;
+      startWifiScan();
+    } else if (hitRect(x, y, 68, 148, 330, 54)) {
+      setBluetoothEnabled(!btEnabled);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 58, 212, 170, 52)) {
+      eyeShape = (eyeShape + 1) % SHAPE_N;
+      prefs.putUChar("shape", eyeShape);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 238, 212, 170, 52)) {
+      colIdx = (colIdx + 1) % PAL_N;
+      prefs.putUChar("col", colIdx);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 58, 274, 170, 52)) {
+      mouthSel = (mouthSel + 1) % MOUTH_N;
+      prefs.putUChar("mouth", mouthSel);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 238, 274, 170, 52)) {
+      tone_ = (tone_ + 1) % 3;
+      prefs.putUChar("tone", tone_);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 93, 338, 280, 48)) {
+      triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
+    }
+  } else if (setView == SV_WIFI_LIST) {
+    if (!wifiScanning) {
+      int start = wifiListPage * 4;
+      for (int r = 0; r < 4; r++) {
+        int idx = start + r;
+        if (idx >= wifiNetCount) break;
+        if (hitRect(x, y, 78, 84 + r * 60, 310, 50)) {
+          selSsid = wifiNets[idx].ssid;
+          if (!wifiNets[idx].enc) {
+            prefs.putString("ssid", selSsid);
+            prefs.putString("pass", "");
+            startWifiConnect(selSsid, "");
+            setView = SV_MENU;
+          } else {
+            kbPass = "";
+            kbMode = 0;
+            kbFlashIdx = -1;
+            setView = SV_WIFI_KB;
+          }
+          return;
+        }
+      }
+    }
+    if (hitRect(x, y, 78, 334, 96, 48)) {
+      setView = SV_MENU;
+    } else if (hitRect(x, y, 184, 334, 98, 48)) {
+      startWifiScan();
+    } else if (hitRect(x, y, 292, 334, 96, 48) && wifiNetCount > 4) {
+      int pages = (wifiNetCount + 3) / 4;
+      wifiListPage = (wifiListPage + 1) % pages;
+    } else if (prefs.getString("ssid", "").length() > 0 && hitRect(x, y, 148, 392, 170, 34)) {
+      prefs.remove("ssid");
+      prefs.remove("pass");
+      WiFi.disconnect(true);
+      online = false;
+      wifiConnecting = false;
+      wifiMsg = "WLAN getrennt";
+      wifiMsgUntil = now + 3000;
+      setView = SV_MENU;
+    }
+  } else if (setView == SV_WIFI_KB) {
+    int kIdx = 0;
+    for (int r = 0; r < 3; r++) {
+      const char *rowStr = KB_ROWS[kbMode][r];
+      int len = strlen(rowStr);
+      for (int c = 0; c < len; c++) {
+        int kx = KB_X0[r] + c * (KB_KW[r] + KB_KG[r]);
+        if (hitRect(x, y, kx, KB_Y0[r], KB_KW[r], 46)) {
+          if (kbPass.length() < 63) kbPass += rowStr[c];
+          kbFlashIdx = kIdx;
+          kbFlashUntil = now + 120;
+          return;
+        }
+        kIdx++;
+      }
+    }
+    if (hitRect(x, y, 63, 278, 86, 46)) {
+      kbMode = (kbMode + 1) % 3;
+    } else if (hitRect(x, y, 157, 278, 142, 46)) {
+      if (kbPass.length() < 63) kbPass += ' ';
+    } else if (hitRect(x, y, 307, 278, 96, 46)) {
+      if (kbPass.length() > 0) kbPass.remove(kbPass.length() - 1);
+    } else if (hitRect(x, y, 93, 336, 130, 50)) {
+      setView = SV_WIFI_LIST;
+    } else if (hitRect(x, y, 233, 336, 140, 50)) {
+      prefs.putString("ssid", selSsid);
+      prefs.putString("pass", kbPass);
+      startWifiConnect(selSsid, kbPass);
+      setView = SV_MENU;
+    }
+  }
 }
 
 // ---------------------------------------------------- Beruehrung
@@ -921,7 +1497,7 @@ static void handleTouch(uint32_t now) {
     lyLog = ly;
     if (!down) { down = true; t0 = now; sx = mx; sy = my; sxL = lx; syL = ly; }
     touching = true;
-    if (page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;  // laenger beruehrt = Streicheln
+    if (!notif.active && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;  // laenger beruehrt = Streicheln
   } else {
     touching = false;
   }
@@ -932,10 +1508,26 @@ static void handleTouch(uint32_t now) {
     int moved = abs(mx - sx) + abs(my - sy);
     int dxl = lxLog - sxL, dyl = lyLog - syL;
     int ax = abs(dxl), ay = abs(dyl);
+
+    if (notif.active) {  // Smartwatch-Popup: Antippen oder Wischen schliesst sofort
+      notif.active = false;
+      if (page == P_EYES) showExpr(E_SPARKLE, now, 2200);
+      return;
+    }
+
+    if (page == P_SETTINGS && setView != SV_MENU) {
+      if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
+      return;
+    }
+
     if (max(ax, ay) > 90 && dur < 800) {  // schnelles Wischen: Seite wechseln
       int d = (ax >= ay) ? dxl : dyl;
       page = (page + (d < 0 ? 1 : P_COUNT - 1)) % P_COUNT;
+      setView = SV_MENU;
       joyUntil = 0;
+      updateBleStateChar();
+    } else if (page == P_SETTINGS) {
+      if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
     } else if (dur < 250 && moved < 30) {  // kurzes Antippen
       if (page == P_EYES) {
         if (lastTapTime > 0 && (now - lastTapTime) <= 450) {
@@ -991,6 +1583,7 @@ void setup() {
   eyeShape = prefs.getUChar("shape", 0) % SHAPE_N;
   mouthSel = prefs.getUChar("mouth", 0) % MOUTH_N;
   tone_ = prefs.getUChar("tone", 2) % 3;
+  btEnabled = prefs.getBool("bt", true);
 
   gfx = new Arduino_Canvas(W, H, panel, 0, 0, rotK);  // Drehung steckt im Canvas
   if (!gfx->begin()) Serial.println("Display-Init fehlgeschlagen (PSRAM aktiv?)");
@@ -1004,20 +1597,28 @@ void setup() {
   touchOk = touch.begin(Wire, CST92XX_SLAVE_ADDRESS, I2C_SDA, I2C_SCL);
   if (!touchOk) Serial.println("Touch-Init fehlgeschlagen");
 
-  startNetwork();
+  String savedSsid = prefs.getString("ssid", "");
+  if (savedSsid.length()) startWifiConnect(savedSsid, prefs.getString("pass", ""));
+  if (btEnabled) initBLE();
 }
 
 void loop() {
   uint32_t now = millis();
-  server.handleClient();
+  updateWifi(now);
+  processBlePending(now);
   handleButton(now);
   handleTouch(now);
+
+  if (notif.active && (now - notif.shownAt > 60000)) notif.active = false;  // Burn-in-Schutz
+
   if (now - lastFrame < 33) return;
   lastFrame = now;
   update(now);
   gfx->fillScreen(COL_BLACK);
-  if (page == P_CLOCK) drawClockPage();
+  if (notif.active) drawNotifOverlay(now);
+  else if (page == P_CLOCK) drawClockPage();
   else if (page == P_QUOTE) drawQuotePage();
+  else if (page == P_SETTINGS) drawSettingsPage(now);
   else drawEyesPage(now);
   gfx->flush();
 }
