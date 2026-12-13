@@ -179,13 +179,14 @@
       <h2>Google Kalender</h2>
       <span class="pill"><span id="gcalDot" class="dot"></span><span id="gcalStatus">Nicht verbunden</span></span>
     </div>
-    <div class="sub">Zeigt auf der Uhr-Seite automatisch den nächsten Termin — oder alle Termine dieses Tages, falls mehrere anstehen.</div>
+    <div class="sub">Zeigt Termine auf der eigenen Termin-Seite am Buddy — dort bleiben sie stehen, bis du sie als ERLEDIGT bestätigst.</div>
     <div id="gcalWarn" class="warn" style="margin:8px 0"></div>
     <div class="row" style="margin-top:10px">
       <button id="btnGcalConn" class="primary" style="flex:1" onclick="connectGoogleCalendar()">Mit Google Kalender verbinden</button>
       <button id="btnGcalSync" class="ghost" style="display:none" onclick="syncGoogleCalendar(false)">Synchronisieren</button>
       <button id="btnGcalDisc" class="ghost" style="display:none" onclick="disconnectGoogleCalendar()">Trennen</button>
-      <button class="ghost" onclick="sendCmd('evclear=1','Termine geleert')">Leeren</button>
+      <button class="ghost" onclick="sendCmd('gocal=1','Termin-Seite geöffnet')">Termin-Seite öffnen</button>
+      <button class="ghost" onclick="sendCmd('evclear=force','Termine geleert')">Leeren</button>
     </div>
     <div class="row between" style="margin-top:10px">
       <label class="row" style="font-size:13px;color:#c8d4e6;cursor:pointer">
@@ -275,9 +276,10 @@
       <button class="ghost" onclick="sendCmd('goeyes=1')">Augen</button>
       <button class="ghost" onclick="sendCmd('goquest=1')">Quests</button>
       <button class="ghost deskOnlyBtn" onclick="sendCmd('page=1')">Moods</button>
-      <button class="ghost deskOnlyBtn" onclick="sendCmd('page=3')">Uhr</button>
-      <button class="ghost deskOnlyBtn" onclick="sendCmd('page=4')">Spruch</button>
-      <button class="ghost deskOnlyBtn" onclick="sendCmd('page=5')">Menü</button>
+      <button class="ghost deskOnlyBtn" onclick="sendCmd('gocal=1')">Termine</button>
+      <button class="ghost deskOnlyBtn" onclick="sendCmd('page=4')">Uhr</button>
+      <button class="ghost deskOnlyBtn" onclick="sendCmd('page=5')">Spruch</button>
+      <button class="ghost deskOnlyBtn" onclick="sendCmd('page=6')">Menü</button>
     </div>
     <div class="sub">Augenfarbe</div>
     <div class="swatches" id="eyeSwatches"></div>
