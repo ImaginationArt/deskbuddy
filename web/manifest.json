@@ -1,6 +1,6 @@
 {
   "name": "DeskBuddy",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "new_install_prompt_erase": false,
   "builds": [
     {
