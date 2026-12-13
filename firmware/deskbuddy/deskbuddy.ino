@@ -6,7 +6,8 @@
 //  Bedienung am Buddy
 //   Streicheln (Augen-Seite)                  = Freude (wenn Emotionen An)
 //   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
-//   Wischen links/rechts                      = Hauptseiten (Augen, Moods, Quests, Uhr, Spruch)
+//   Wischen links/rechts                      = Hauptseiten (Augen, Moods, Quests, Termine, Uhr, Spruch)
+//   Antippen auf Termine                      = naechster Termin / ERLEDIGT bestaetigen
 //   Antippen auf Moods                        = naechstes Meme / Rot-Gruen wechseln
 //   Hoch-/Runter-Wischen auf Moods            = Rot/Gruen-Status (Bitte nicht stoeren / Ansprechen)
 //   Hoch-/Runter-Wischen (Augen/Uhr/Spruch)   = Einstellungs-Menue (1/2 <-> 2/2, nochmal = Zurueck)
@@ -81,7 +82,7 @@ enum Expr {
   E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE,
   E_COUNT
 };
-enum Page { P_EYES, P_MOOD, P_QUEST, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
+enum Page { P_EYES, P_MOOD, P_QUEST, P_CAL, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
 static const int CUSTOM_MOOD_N = 6;  // bis zu 6 eigene Mood-Slots ueber App
@@ -2176,7 +2177,7 @@ static uint8_t rotK = 1;        // Drehung 0..3 (je 90 Grad), 1 = USB-C unten im
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 2;  // tone_: 0 sarkastisch, 1 lieb, 2 gemischt
 static uint32_t customCol = 0x33CCFF;
 static uint8_t page = P_EYES, setPage = 0, prevMainPage = P_EYES, moodIdx = 0, moodSub = 0, dndMode = 0;
-static const int MAIN_PAGE_N = 5;  // Augen, Moods, Quests, Uhr, Spruch (Einstellungen ueber Hoch/Runter)
+static const int MAIN_PAGE_N = 6;  // Augen, Moods, Quests, Termine, Uhr, Spruch (Einstellungen ueber Hoch/Runter)
 
 // ---------------------------------------------------- Cozy-RPG Quest-Zustand & Belohnungen
 static const int SPEC_COL_BASE = PAL_N + 1;  // 6=Gold, 7=Polarlicht, 8=Regenbogen
@@ -2240,15 +2241,20 @@ static volatile bool bleCmdPending = false;
 struct CalNotif { bool active; String title; String timeStr; String body; uint32_t shownAt; };
 static CalNotif notif = {false, "", "", "", 0};
 static const int MAX_DAY_EV = 6;
+static const int DONE_HASH_N = 8;
 struct CalEvent {
   bool active;
   char timeStr[12];
   char title[36];
   time_t epoch;
   bool reminded;
+  bool done;
 };
 static CalEvent dayEvents[MAX_DAY_EV];
 static char dayEvDate[18] = "";
+static int calViewIdx = 0;
+static uint32_t doneEvHashes[DONE_HASH_N] = {0};
+static uint8_t doneEvHead = 0;
 
 // ---------------------------------------------------- Versteckte 366 Kalendersprueche (nur im Code aenderbar)
 // Hinweis fuer dich: Hier kannst du jederzeit Sprueche ergaenzen oder aendern (ASCII ohne Umlaute: ae/oe/ue/ss).
@@ -4161,22 +4167,114 @@ static void drawEyesPage(uint32_t now) {
   drawAccessory(now, ey, exL, exR, es);
 }
 
-static void clearDayEvents(bool savePrefs = true) {
-  for (int i = 0; i < MAX_DAY_EV; i++) {
-    dayEvents[i].active = false;
-    dayEvents[i].timeStr[0] = '\0';
-    dayEvents[i].title[0] = '\0';
-    dayEvents[i].epoch = 0;
-    dayEvents[i].reminded = false;
+static uint32_t evSignature(const char *tStr, time_t ep, const char *title) {
+  uint32_t h = 2166136261UL;
+  const char *parts[2] = {tStr ? tStr : "", title ? title : ""};
+  for (int p = 0; p < 2; p++) {
+    for (const unsigned char *s = (const unsigned char *)parts[p]; *s; s++) {
+      h ^= *s;
+      h *= 16777619UL;
+    }
+    h ^= (uint32_t)'|';
+    h *= 16777619UL;
+  }
+  uint64_t epv = (uint64_t)ep;
+  for (int b = 0; b < 8; b++) {
+    h ^= (uint32_t)(epv & 0xFF);
+    h *= 16777619UL;
+    epv >>= 8;
+  }
+  return (h == 0) ? 1UL : h;
+}
+
+static bool isEvHashDone(uint32_t h) {
+  if (h == 0) return false;
+  for (int i = 0; i < DONE_HASH_N; i++) {
+    if (doneEvHashes[i] == h) return true;
+  }
+  return false;
+}
+
+static void markEvHashDone(uint32_t h) {
+  if (h == 0 || isEvHashDone(h)) return;
+  doneEvHashes[doneEvHead % DONE_HASH_N] = h;
+  doneEvHead = (doneEvHead + 1) % DONE_HASH_N;
+  prefs.putBytes("evdh", doneEvHashes, sizeof(doneEvHashes));
+  prefs.putUChar("evdhd", doneEvHead);
+}
+
+static void clearDoneEvHashes(bool savePrefs = true) {
+  for (int i = 0; i < DONE_HASH_N; i++) doneEvHashes[i] = 0;
+  doneEvHead = 0;
+  if (savePrefs) {
+    prefs.remove("evdh");
+    prefs.remove("evdhd");
+  }
+}
+
+static void persistDayEventSlot(int slot) {
+  if (slot < 0 || slot >= MAX_DAY_EV) return;
+  char key[8];
+  snprintf(key, sizeof(key), "ev%d", slot);
+  if (!dayEvents[slot].active || dayEvents[slot].title[0] == '\0') {
+    prefs.remove(key);
+    return;
+  }
+  char buf[80];
+  snprintf(buf, sizeof(buf), "%s|%lld|%d|%s",
+           dayEvents[slot].timeStr,
+           (long long)dayEvents[slot].epoch,
+           dayEvents[slot].done ? 1 : 0,
+           dayEvents[slot].title);
+  prefs.putString(key, String(buf));
+}
+
+static void clearDayEventSlot(int slot, bool savePrefs) {
+  dayEvents[slot].active = false;
+  dayEvents[slot].timeStr[0] = '\0';
+  dayEvents[slot].title[0] = '\0';
+  dayEvents[slot].epoch = 0;
+  dayEvents[slot].reminded = false;
+  dayEvents[slot].done = false;
+  if (savePrefs) {
+    char key[8];
+    snprintf(key, sizeof(key), "ev%d", slot);
+    prefs.remove(key);
+  }
+}
+
+static void clearDayEvents(bool savePrefs = true, bool forceAll = true) {
+  if (forceAll) {
+    for (int i = 0; i < MAX_DAY_EV; i++) clearDayEventSlot(i, savePrefs);
+    dayEvDate[0] = '\0';
+    calViewIdx = 0;
     if (savePrefs) {
-      char key[8];
-      snprintf(key, sizeof(key), "ev%d", i);
-      prefs.remove(key);
+      prefs.remove("evdt");
+      prefs.remove("nevt");
+      prefs.remove("nevtm");
+      clearDoneEvHashes(true);
+    }
+    return;
+  }
+
+  // Soft-Clear beim Sync: unbestaetigte vergangene/faellige Termine behalten
+  time_t nowSec = hasValidTime() ? time(nullptr) : 0;
+  CalEvent kept[MAX_DAY_EV];
+  int k = 0;
+  for (int i = 0; i < MAX_DAY_EV; i++) {
+    if (!dayEvents[i].active || dayEvents[i].done || dayEvents[i].title[0] == '\0') continue;
+    bool overdue = (dayEvents[i].epoch == 0) || (nowSec > 0 && dayEvents[i].epoch <= nowSec);
+    if (overdue) kept[k++] = dayEvents[i];
+  }
+  for (int i = 0; i < MAX_DAY_EV; i++) {
+    if (i < k) {
+      dayEvents[i] = kept[i];
+      if (savePrefs) persistDayEventSlot(i);
+    } else {
+      clearDayEventSlot(i, savePrefs);
     }
   }
-  dayEvDate[0] = '\0';
   if (savePrefs) {
-    prefs.remove("evdt");
     prefs.remove("nevt");
     prefs.remove("nevtm");
   }
@@ -4190,32 +4288,49 @@ static void saveDayEvent(int slot, const String &tStr, time_t ep, const String &
   String tt = asciiClean(title);
   tt.trim();
   if (tt.length() > 35) tt = tt.substring(0, 35);
-  char key[8];
-  snprintf(key, sizeof(key), "ev%d", slot);
   if (tt.length() == 0) {
-    dayEvents[slot].active = false;
-    dayEvents[slot].timeStr[0] = '\0';
-    dayEvents[slot].title[0] = '\0';
-    dayEvents[slot].epoch = 0;
-    dayEvents[slot].reminded = false;
-    prefs.remove(key);
+    clearDayEventSlot(slot, true);
     return;
   }
-  dayEvents[slot].active = true;
-  strncpy(dayEvents[slot].timeStr, tm.c_str(), sizeof(dayEvents[slot].timeStr) - 1);
-  dayEvents[slot].timeStr[sizeof(dayEvents[slot].timeStr) - 1] = '\0';
-  strncpy(dayEvents[slot].title, tt.c_str(), sizeof(dayEvents[slot].title) - 1);
-  dayEvents[slot].title[sizeof(dayEvents[slot].title) - 1] = '\0';
-  dayEvents[slot].epoch = ep;
-  dayEvents[slot].reminded = false;
 
-  char buf[72];
-  snprintf(buf, sizeof(buf), "%s|%lld|%s", dayEvents[slot].timeStr, (long long)ep, dayEvents[slot].title);
-  prefs.putString(key, String(buf));
+  uint32_t sig = evSignature(tm.c_str(), ep, tt.c_str());
+  if (isEvHashDone(sig)) return;  // Bereits als erledigt bestaetigt
+
+  // Doppelte Eintraege vermeiden (z. B. wenn unbestaetigter Termin behalten wurde)
+  for (int i = 0; i < MAX_DAY_EV; i++) {
+    if (!dayEvents[i].active) continue;
+    if (evSignature(dayEvents[i].timeStr, dayEvents[i].epoch, dayEvents[i].title) == sig) return;
+  }
+
+  int target = slot;
+  if (dayEvents[target].active && !dayEvents[target].done) {
+    int freeIdx = -1;
+    for (int i = 0; i < MAX_DAY_EV; i++) {
+      if (!dayEvents[i].active || dayEvents[i].done) { freeIdx = i; break; }
+    }
+    if (freeIdx < 0) return;  // Alle Slots voll mit offenen Terminen
+    target = freeIdx;
+  }
+
+  dayEvents[target].active = true;
+  strncpy(dayEvents[target].timeStr, tm.c_str(), sizeof(dayEvents[target].timeStr) - 1);
+  dayEvents[target].timeStr[sizeof(dayEvents[target].timeStr) - 1] = '\0';
+  strncpy(dayEvents[target].title, tt.c_str(), sizeof(dayEvents[target].title) - 1);
+  dayEvents[target].title[sizeof(dayEvents[target].title) - 1] = '\0';
+  dayEvents[target].epoch = ep;
+  dayEvents[target].reminded = false;
+  dayEvents[target].done = false;
+  persistDayEventSlot(target);
 }
 
 static void loadDayEvents() {
-  clearDayEvents(false);
+  clearDayEvents(false, true);
+  clearDoneEvHashes(false);
+  if (prefs.getBytesLength("evdh") == sizeof(doneEvHashes)) {
+    prefs.getBytes("evdh", doneEvHashes, sizeof(doneEvHashes));
+  }
+  doneEvHead = prefs.getUChar("evdhd", 0) % DONE_HASH_N;
+
   String dt = asciiClean(prefs.getString("evdt", ""));
   dt.trim();
   strncpy(dayEvDate, dt.c_str(), sizeof(dayEvDate) - 1);
@@ -4229,10 +4344,18 @@ static void loadDayEvents() {
     if (raw.length() == 0) continue;
     int p1 = raw.indexOf('|');
     int p2 = (p1 >= 0) ? raw.indexOf('|', p1 + 1) : -1;
+    int p3 = (p2 >= 0) ? raw.indexOf('|', p2 + 1) : -1;
     if (p1 < 0 || p2 < 0) continue;
     String tm = asciiClean(raw.substring(0, p1));
     time_t ep = (time_t)strtoll(raw.substring(p1 + 1, p2).c_str(), nullptr, 10);
-    String tt = asciiClean(raw.substring(p2 + 1));
+    bool isDone = false;
+    String tt;
+    if (p3 >= 0) {
+      isDone = (raw.substring(p2 + 1, p3).toInt() != 0);
+      tt = asciiClean(raw.substring(p3 + 1));
+    } else {
+      tt = asciiClean(raw.substring(p2 + 1));
+    }
     tm.trim();
     tt.trim();
     if (tt.length() == 0) continue;
@@ -4243,6 +4366,7 @@ static void loadDayEvents() {
     dayEvents[i].title[sizeof(dayEvents[i].title) - 1] = '\0';
     dayEvents[i].epoch = ep;
     dayEvents[i].reminded = false;
+    dayEvents[i].done = isDone || isEvHashDone(evSignature(dayEvents[i].timeStr, ep, dayEvents[i].title));
     any = true;
   }
   if (!any) {
@@ -4255,13 +4379,104 @@ static void loadDayEvents() {
 
 static int collectUpcomingEvents(int outIdx[MAX_DAY_EV]) {
   int cnt = 0;
-  time_t nowSec = hasValidTime() ? time(nullptr) : 0;
   for (int i = 0; i < MAX_DAY_EV; i++) {
-    if (!dayEvents[i].active || dayEvents[i].title[0] == '\0') continue;
-    if (nowSec > 0 && dayEvents[i].epoch > 0 && nowSec > dayEvents[i].epoch + 900) continue;
+    if (!dayEvents[i].active || dayEvents[i].done || dayEvents[i].title[0] == '\0') continue;
     outIdx[cnt++] = i;
   }
+  // Chronologisch sortieren (epoch == 0 ans Ende)
+  for (int a = 0; a < cnt - 1; a++) {
+    for (int b = a + 1; b < cnt; b++) {
+      time_t ea = dayEvents[outIdx[a]].epoch;
+      time_t eb = dayEvents[outIdx[b]].epoch;
+      bool swapIt = false;
+      if (eb > 0 && (ea == 0 || eb < ea)) swapIt = true;
+      if (swapIt) {
+        int tmp = outIdx[a];
+        outIdx[a] = outIdx[b];
+        outIdx[b] = tmp;
+      }
+    }
+  }
   return cnt;
+}
+
+static bool confirmCalEventDone(int slot) {
+  if (slot < 0 || slot >= MAX_DAY_EV || !dayEvents[slot].active || dayEvents[slot].done) return false;
+  uint32_t sig = evSignature(dayEvents[slot].timeStr, dayEvents[slot].epoch, dayEvents[slot].title);
+  markEvHashDone(sig);
+  dayEvents[slot].done = true;
+  dayEvents[slot].reminded = true;
+  persistDayEventSlot(slot);
+  int idxs[MAX_DAY_EV];
+  int rem = collectUpcomingEvents(idxs);
+  if (rem == 0) calViewIdx = 0;
+  else if (calViewIdx >= rem) calViewIdx = rem - 1;
+  updateBleStateChar();
+  return true;
+}
+
+static void drawCalPage(uint32_t now) {
+  (void)now;
+  int idxs[MAX_DAY_EV];
+  int cnt = collectUpcomingEvents(idxs);
+  uint16_t accent = eyeColor();
+  uint16_t colGreen = gfx->color565(90, 235, 145);
+  uint16_t colAmber = gfx->color565(255, 185, 70);
+
+  drawCentered("TERMINE", 3, 38, COL_WHITE);
+
+  if (cnt == 0) {
+    fCirc(CX, 162, 46, colGreen);
+    fCirc(CX, 162, 40, gfx->color565(18, 48, 30));
+    fLine(CX - 18, 162, CX - 4, 177, 7, colGreen);
+    fLine(CX - 4, 177, CX + 20, 147, 7, colGreen);
+    drawCentered("Alle Termine erledigt!", 2, 232, COL_WHITE);
+    drawCentered("Kalender via Handy-App", 2, 268, COL_GREY);
+    drawCentered("synchronisieren", 2, 294, COL_GREY);
+    drawCentered("Wischen = Seite | Hoch = Menue", 1, 398, COL_GREY);
+    return;
+  }
+
+  if (calViewIdx < 0) calViewIdx = 0;
+  if (calViewIdx >= cnt) calViewIdx = cnt - 1;
+  const CalEvent &ev = dayEvents[idxs[calViewIdx]];
+
+  char sub[36];
+  if (dayEvDate[0] != '\0') snprintf(sub, sizeof(sub), "%d/%d offen | %s", calViewIdx + 1, cnt, dayEvDate);
+  else if (cnt > 1) snprintf(sub, sizeof(sub), "%d/%d Termine offen", calViewIdx + 1, cnt);
+  else strcpy(sub, "1 Termin offen");
+  drawCentered(sub, 2, 70, COL_GREY);
+
+  time_t nowSec = hasValidTime() ? time(nullptr) : 0;
+  bool isOverdue = (nowSec > 0 && ev.epoch > 0 && nowSec > ev.epoch);
+  uint16_t cardCol = isOverdue ? colAmber : accent;
+
+  const char *tShow = (ev.timeStr[0] != '\0') ? ev.timeStr : "Heute";
+  drawCentered(tShow, 4, 102, cardCol);
+  if (isOverdue) drawCentered("Noch offen (faellig)", 2, 140, colAmber);
+  else drawCentered("Anstehender Termin", 2, 140, COL_GREY);
+
+  gfx->fillRoundRect(64, 168, 338, 120, 16, gfx->color565(22, 28, 38));
+  gfx->drawRoundRect(64, 168, 338, 120, 16, cardCol);
+  drawWrappedAt(ev.title, 3, COL_WHITE, 16, 228, 3);
+
+  drawBtn(108, 306, 250, 62, gfx->color565(24, 128, 72), colGreen, "ERLEDIGT", 3, COL_WHITE);
+  if (cnt > 1) drawCentered("Tippen (oben) = naechster Termin", 1, 384, COL_GREY);
+  drawCentered("Hoch/Runter = Menue", 1, 402, COL_GREY);
+}
+
+static void handleCalTap(int px, int py, uint32_t now) {
+  (void)now;
+  int idxs[MAX_DAY_EV];
+  int cnt = collectUpcomingEvents(idxs);
+  if (cnt == 0) return;
+  if (calViewIdx < 0) calViewIdx = 0;
+  if (calViewIdx >= cnt) calViewIdx = cnt - 1;
+  if (hitRect(px, py, 96, 296, 274, 80)) {
+    confirmCalEventDone(idxs[calViewIdx]);
+  } else if (cnt > 1) {
+    calViewIdx = (calViewIdx + 1) % cnt;
+  }
 }
 
 static void drawClockPage() {
@@ -4272,65 +4487,24 @@ static void drawClockPage() {
   int cnt = collectUpcomingEvents(idxs);
   uint16_t accent = eyeColor();
 
-  if (cnt <= 1) {
-    if (ok) snprintf(buf, sizeof(buf), "%02d:%02d", ti.tm_hour, ti.tm_min);
-    else strcpy(buf, "--:--");
-    drawCentered(buf, 10, (cnt == 1) ? 74 : 84, accent);
-    if (ok) {
-      snprintf(buf, sizeof(buf), "%s %02d.%02d.", WD[ti.tm_wday], ti.tm_mday, ti.tm_mon + 1);
-      drawCentered(buf, 4, (cnt == 1) ? 166 : 180, COL_WHITE);
-    }
-    const char *btStr = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
-    drawCentered(btStr, 2, (cnt == 1) ? 218 : 242, bleConnected ? accent : COL_GREY);
+  if (ok) snprintf(buf, sizeof(buf), "%02d:%02d", ti.tm_hour, ti.tm_min);
+  else strcpy(buf, "--:--");
+  drawCentered(buf, 10, 84, accent);
+  if (ok) {
+    snprintf(buf, sizeof(buf), "%s %02d.%02d.", WD[ti.tm_wday], ti.tm_mday, ti.tm_mon + 1);
+    drawCentered(buf, 4, 180, COL_WHITE);
+  }
+  const char *btStr = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (DeskBuddy)");
+  drawCentered(btStr, 2, 242, bleConnected ? accent : COL_GREY);
 
-    if (cnt == 1) {
-      const CalEvent &ev0 = dayEvents[idxs[0]];
-      if (dayEvDate[0] != '\0' && strcmp(dayEvDate, "Heute") != 0) {
-        snprintf(buf, sizeof(buf), "Termin (%s):", dayEvDate);
-      } else {
-        strcpy(buf, "Naechster Termin:");
-      }
-      drawCentered(buf, 2, 260, COL_GREY);
-      String line = (ev0.timeStr[0] ? (String(ev0.timeStr) + " ") : "") + String(ev0.title);
-      if (line.length() > 26) line = line.substring(0, 26);
-      drawCentered(line.c_str(), 2, 290, accent);
-    } else if (!ok) {
-      drawCentered("Zeit per Handy-BT senden", 2, 290, COL_GREY);
-    } else {
-      drawCentered("Kein Termin anstehend", 2, 290, COL_GREY);
-    }
+  if (cnt > 0) {
+    if (cnt == 1) strcpy(buf, "1 offener Termin (Termin-Seite)");
+    else snprintf(buf, sizeof(buf), "%d offene Termine (Termin-Seite)", cnt);
+    drawCentered(buf, 2, 292, accent);
+  } else if (!ok) {
+    drawCentered("Zeit per Handy-BT senden", 2, 292, COL_GREY);
   } else {
-    // Mehrere Termine an diesem Tag -> kompakte Uhr + vollstaendige Tagesliste
-    if (ok) snprintf(buf, sizeof(buf), "%02d:%02d", ti.tm_hour, ti.tm_min);
-    else strcpy(buf, "--:--");
-    drawCentered(buf, 6, 48, accent);
-    if (ok) {
-      const char *btTag = !btEnabled ? "BT Aus" : (bleConnected ? "BT OK" : "BT");
-      snprintf(buf, sizeof(buf), "%s %02d.%02d. | %s", WD[ti.tm_wday], ti.tm_mday, ti.tm_mon + 1, btTag);
-    } else {
-      snprintf(buf, sizeof(buf), "%s", !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit"));
-    }
-    drawCentered(buf, 2, 108, COL_GREY);
-    fRect(76, 134, 390, 135, gfx->color565(64, 74, 90));
-
-    if (dayEvDate[0] != '\0') snprintf(buf, sizeof(buf), "%s (%d Termine):", dayEvDate, cnt);
-    else snprintf(buf, sizeof(buf), "Termine (%d):", cnt);
-    drawCentered(buf, 2, 144, COL_GREY);
-
-    int step = (cnt <= 4) ? 38 : 31;
-    int y = 178;
-    gfx->setTextSize(2);
-    for (int k = 0; k < cnt; k++) {
-      const CalEvent &ev = dayEvents[idxs[k]];
-      uint16_t col = (k == 0) ? accent : COL_WHITE;
-      fCirc(82, y + 7, 4, (k == 0) ? accent : COL_GREY);
-      String line = (ev.timeStr[0] ? (String(ev.timeStr) + " ") : "") + String(ev.title);
-      if (line.length() > 22) line = line.substring(0, 22);
-      gfx->setTextColor(col);
-      gfx->setCursor(96, y);
-      gfx->print(line);
-      y += step;
-    }
+    drawCentered("Keine offenen Termine", 2, 292, COL_GREY);
   }
   drawCentered("Hoch/Runter = Menue", 1, 396, COL_GREY);
 }
@@ -4781,7 +4955,7 @@ static void checkEventReminders(uint32_t now) {
   if (notif.active || dailyQuoteActive || !hasValidTime()) return;
   time_t nowSec = time(nullptr);
   for (int i = 0; i < MAX_DAY_EV; i++) {
-    if (!dayEvents[i].active || dayEvents[i].reminded || dayEvents[i].epoch <= 0) continue;
+    if (!dayEvents[i].active || dayEvents[i].done || dayEvents[i].reminded || dayEvents[i].epoch <= 0) continue;
     int32_t diff = (int32_t)(dayEvents[i].epoch - nowSec);
     if (diff >= -60 && diff <= 900) {
       dayEvents[i].reminded = true;
@@ -4934,6 +5108,8 @@ static void updateBleStateChar() {
   if (!bleInited || !bleStateChar) return;
   char ccBuf[10];
   snprintf(ccBuf, sizeof(ccBuf), "#%06lx", (unsigned long)(customCol & 0xFFFFFF));
+  int evIdxs[MAX_DAY_EV];
+  int evCnt = collectUpcomingEvents(evIdxs);
   String j = "{\"dev\":\"deskbuddy\",\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) +
              ",\"col\":" + String(colIdx) + ",\"ccol\":\"" + String(ccBuf) +
              "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) +
@@ -4942,6 +5118,7 @@ static void updateBleStateChar() {
              ",\"pup\":" + String(pupilOn ? 1 : 0) + ",\"mood\":" + String(moodIdx) +
              ",\"mcount\":" + String(totalMoodCount()) + ",\"cslots\":" + String(activeCustomSlots()) +
              ",\"qhr\":" + String(dailyQuoteHour) + ",\"dnd\":" + String(dndMode) +
+             ",\"evcnt\":" + String(evCnt) +
              ",\"xp\":" + String(qXp) + ",\"lvl\":" + String(questLevel()) +
              ",\"qd\":" + String(isQuestDone(0) ? 1 : 0) + ",\"qw\":" + String(isQuestDone(1) ? 1 : 0) +
              ",\"qm\":" + String(isQuestDone(2) ? 1 : 0) + ",\"qtot\":" + String(qDoneD + qDoneW + qDoneM) +
@@ -5158,7 +5335,8 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     ty = 0.0f;
     nextGaze = now + 2600;
   } else if (k == "evclear") {
-    clearDayEvents(true);
+    bool force = (v == "force" || v == "all");
+    clearDayEvents(true, force);
   } else if (k == "evdate") {
     String dt = asciiClean(v);
     dt.trim();
@@ -5181,7 +5359,7 @@ static void applyBleCommand(const String &kv, uint32_t now) {
       saveDayEvent(slot, tm, ep, tt);
     }
   } else if (k == "next") {
-    clearDayEvents(true);
+    clearDayEvents(true, v.length() == 0);
     if (v.length() > 0) {
       int p1 = v.indexOf('|');
       int p2 = (p1 >= 0) ? v.indexOf('|', p1 + 1) : -1;
@@ -5232,6 +5410,17 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     page = P_EYES; prevMainPage = P_EYES; setPage = 0;
   } else if (k == "goquest") {
     page = P_QUEST; prevMainPage = P_QUEST; setPage = 0;
+  } else if (k == "gocal") {
+    page = P_CAL; prevMainPage = P_CAL; setPage = 0; calViewIdx = 0;
+  } else if (k == "evdone") {
+    int idxs[MAX_DAY_EV];
+    int cnt = collectUpcomingEvents(idxs);
+    int slot = v.length() ? v.toInt() : -1;
+    if (slot >= 0 && slot < MAX_DAY_EV && dayEvents[slot].active && !dayEvents[slot].done) {
+      confirmCalEventDone(slot);
+    } else if (cnt > 0) {
+      confirmCalEventDone(idxs[0]);
+    }
   } else if (k == "qtab") {
     questTab = constrain((int)v.toInt(), 0, 3);
     page = P_QUEST; prevMainPage = P_QUEST; setPage = 0;
@@ -5494,9 +5683,15 @@ static void handleTouch(uint32_t now) {
       return;
     }
 
-    if (notif.active) {  // Smartwatch-Popup: Antippen oder Wischen schliesst sofort
+    if (notif.active) {  // Smartwatch-Popup: Antippen oder Wischen oeffnet Termin-Seite
       notif.active = false;
-      if (emotionsOn && page == P_EYES) showExpr(E_SPARKLE, now, 2200);
+      page = P_CAL;
+      prevMainPage = P_CAL;
+      calViewIdx = 0;
+      setPage = 0;
+      moodSub = 0;
+      joyUntil = 0;
+      updateBleStateChar();
       return;
     }
 
@@ -5560,6 +5755,8 @@ static void handleTouch(uint32_t now) {
       }
     } else if (page == P_QUEST) {
       if (dur < 450 && moved < 35) handleQuestTap(lxLog, lyLog, now);
+    } else if (page == P_CAL) {
+      if (dur < 450 && moved < 35) handleCalTap(lxLog, lyLog, now);
     } else if (page == P_SETTINGS) {
       if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
     } else if (dur < 250 && moved < 30) {  // kurzes Antippen
@@ -5671,6 +5868,7 @@ void loop() {
   else if ((int32_t)(questCelebUntil - now) > 0) drawQuestCelebOverlay(now);
   else if (page == P_MOOD) drawMoodPage(now);
   else if (page == P_QUEST) drawQuestPage(now);
+  else if (page == P_CAL) drawCalPage(now);
   else if (page == P_CLOCK) drawClockPage();
   else if (page == P_QUOTE) drawQuotePage();
   else if (page == P_SETTINGS) drawSettingsPage(now);
