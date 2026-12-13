@@ -2184,7 +2184,7 @@ static const int SPEC_COL_N = 3;
 static const int ACC_N = 5;                  // 0=Keins, 1=Krone, 2=Herzen, 3=Blume, 4=Halo
 static const int LVL_N = 10;
 static const int BADGE_N = 6;
-static const uint32_t LVL_XP[LVL_N] = {0, 40, 100, 180, 280, 400, 540, 700, 880, 1080};
+static const uint32_t LVL_XP[LVL_N] = {0, 20, 60, 110, 170, 240, 320, 410, 510, 620};
 static const char *LVL_TITLES[LVL_N] = {
   "Neugieriger Funken", "Alltags-Entdecker", "Sonnen-Sammler", "Herzens-Wanderer", "Freude-Schenker",
   "Gluecks-Finder", "Licht-Bringer", "Seelen-Freund", "Welten-Laechler", "Buddy-Legende"
@@ -2193,11 +2193,12 @@ static const char *ACC_NAMES[ACC_N] = {"Keins", "Krone", "Herzen", "Blume", "Hal
 static const uint8_t ACC_REQ_LVL[ACC_N] = {1, 2, 3, 5, 7};
 static const char *SPEC_COL_NAMES[SPEC_COL_N] = {"Gold", "Polarlicht", "Regenbogen"};
 static const uint8_t SPEC_COL_REQ[SPEC_COL_N] = {2, 4, 6};
-static const char *BADGE_NAMES[BADGE_N] = {"Start", "Woche", "Monat", "10x", "Serie", "Herz"};
+static const char *BADGE_NAMES[BADGE_N] = {"Start", "Woche", "Monat", "5x", "3 Tage", "Herz"};
 
 static uint32_t qXp = 0;
 static uint16_t qDoneD = 0, qDoneW = 0, qDoneM = 0, qStreak = 0;
 static uint16_t qOffD = 0, qOffW = 0, qOffM = 0;
+static uint16_t qSkipD = 0, qSkipW = 0, qSkipM = 0;
 static uint8_t qBadges = 0, accIdx = 0, questTab = 0;
 static int32_t qLastD = 0, qLastW = 0, qLastM = 0;
 static uint32_t questCelebUntil = 0;
@@ -3361,6 +3362,9 @@ static void loadQuestState() {
   qOffD = prefs.getUShort("qod", 0) % Q_DAILY_N;
   qOffW = prefs.getUShort("qow", 0) % Q_WEEKLY_N;
   qOffM = prefs.getUShort("qom", 0) % Q_MONTHLY_N;
+  qSkipD = prefs.getUShort("qsd", 0) % Q_DAILY_N;
+  qSkipW = prefs.getUShort("qsw", 0) % Q_WEEKLY_N;
+  qSkipM = prefs.getUShort("qsm", 0) % Q_MONTHLY_N;
   accIdx = prefs.getUChar("acc", 0);
   if (!isAccUnlocked(accIdx)) accIdx = 0;
 }
@@ -3402,35 +3406,33 @@ static const char *currentQuestText(uint8_t kind) {
   if (hasValidTime()) {
     struct tm ti;
     getLocalTm(ti);
-    if (kind == 0) return Q_DAILY[ti.tm_yday % Q_DAILY_N];
+    if (kind == 0) return Q_DAILY[(ti.tm_yday + qSkipD) % Q_DAILY_N];
     if (kind == 1) {
       int wIdx = (int)(time(nullptr) / 604800L) % Q_WEEKLY_N;
       if (wIdx < 0) wIdx += Q_WEEKLY_N;
-      return Q_WEEKLY[wIdx];
+      return Q_WEEKLY[(wIdx + qSkipW) % Q_WEEKLY_N];
     }
-    return Q_MONTHLY[ti.tm_mon % Q_MONTHLY_N];
+    return Q_MONTHLY[(ti.tm_mon + qSkipM) % Q_MONTHLY_N];
   }
-  if (kind == 0) return Q_DAILY[qOffD % Q_DAILY_N];
-  if (kind == 1) return Q_WEEKLY[qOffW % Q_WEEKLY_N];
-  return Q_MONTHLY[qOffM % Q_MONTHLY_N];
+  if (kind == 0) return Q_DAILY[(qOffD + qSkipD) % Q_DAILY_N];
+  if (kind == 1) return Q_WEEKLY[(qOffW + qSkipW) % Q_WEEKLY_N];
+  return Q_MONTHLY[(qOffM + qSkipM) % Q_MONTHLY_N];
+}
+
+static void swapQuest(uint8_t kind) {
+  if (kind == 0) { qSkipD = (qSkipD + 1) % Q_DAILY_N; prefs.putUShort("qsd", qSkipD); }
+  else if (kind == 1) { qSkipW = (qSkipW + 1) % Q_WEEKLY_N; prefs.putUShort("qsw", qSkipW); }
+  else if (kind == 2) { qSkipM = (qSkipM + 1) % Q_MONTHLY_N; prefs.putUShort("qsm", qSkipM); }
 }
 
 static void completeQuest(uint8_t kind, uint32_t now) {
   if (kind > 2 || isQuestDone(kind)) return;
   int oldLvl = questLevel();
-  int gained = (kind == 0) ? 15 : ((kind == 1) ? 45 : 120);
+  int gained = (kind == 0) ? 20 : ((kind == 1) ? 50 : 100);
   int32_t pk = currentPeriodKey(kind);
 
   if (kind == 0) {
-    if (hasValidTime()) {
-      time_t ySec = time(nullptr) - 86400;
-      struct tm yTm;
-      localtime_r(&ySec, &yTm);
-      int32_t yKey = (int32_t)(yTm.tm_year + 1900) * 10000 + (int32_t)(yTm.tm_mon + 1) * 100 + (int32_t)yTm.tm_mday;
-      qStreak = (qLastD == yKey) ? (qStreak + 1) : 1;
-    } else {
-      qStreak++;
-    }
+    qStreak++;  // Aktive Tage zaehlen nur hoch und verfallen nie
     qLastD = pk;
     qDoneD++;
   } else if (kind == 1) {
@@ -3446,9 +3448,9 @@ static void completeQuest(uint8_t kind, uint32_t now) {
   if (tot >= 1) qBadges |= (1 << 0);
   if (qDoneW >= 1) qBadges |= (1 << 1);
   if (qDoneM >= 1) qBadges |= (1 << 2);
-  if (tot >= 10) qBadges |= (1 << 3);
+  if (tot >= 5) qBadges |= (1 << 3);
   if (qStreak >= 3) qBadges |= (1 << 4);
-  if (tot >= 30 || questLevel() >= 5) qBadges |= (1 << 5);
+  if (tot >= 15 || questLevel() >= 5) qBadges |= (1 << 5);
   saveQuestState();
 
   int newLvl = questLevel();
@@ -3579,7 +3581,7 @@ static void drawQuestPage(uint32_t now) {
   }
 
   if (questTab < 3) {
-    const char *catLbl = (questTab == 0) ? "TAEGLICH (+15 XP)" : ((questTab == 1) ? "WOECHENTLICH (+45 XP)" : "MONATLICH (+120 XP)");
+    const char *catLbl = (questTab == 0) ? "TAEGLICH (+20 XP)" : ((questTab == 1) ? "WOECHENTLICH (+50 XP)" : "MONATLICH (+100 XP)");
     uint16_t catCol = (questTab == 0) ? accent : ((questTab == 1) ? green : gold);
     drawCentered(catLbl, 2, 138, catCol);
 
@@ -3587,14 +3589,15 @@ static void drawQuestPage(uint32_t now) {
 
     bool done = isQuestDone(questTab);
     if (!done) {
-      drawBtn(113, 316, 240, 56, gfx->color565(22, 125, 75), green, "ERLEDIGT!", 2, COL_WHITE);
-      char xpInfo[28];
-      snprintf(xpInfo, sizeof(xpInfo), "Gesamt: %lu XP", (unsigned long)qXp);
-      drawCentered(xpInfo, 1, 384, COL_GREY);
+      drawBtn(78, 316, 182, 54, gfx->color565(22, 125, 75), green, "ERLEDIGT!", 2, COL_WHITE);
+      drawBtn(268, 316, 120, 54, cardBg, cardBd, "Tauschen", 2, COL_WHITE);
+      char xpInfo[36];
+      snprintf(xpInfo, sizeof(xpInfo), "Dein Tempo zaehlt - %lu XP", (unsigned long)qXp);
+      drawCentered(xpInfo, 1, 382, COL_GREY);
     } else {
       if (hasValidTime()) {
         drawBtn(113, 316, 240, 56, cardBg, gold, "GESCHAFFT!", 2, gold);
-        drawCentered(questTab == 0 ? "Morgen wartet eine neue!" : "Stark gemacht!", 1, 384, COL_GREY);
+        drawCentered(questTab == 0 ? "Alles gut, morgen wartet eine neue!" : "Stark gemacht!", 1, 384, COL_GREY);
       } else {
         drawBtn(113, 316, 240, 56, cardBg, accent, "NAECHSTE QUEST", 2, COL_WHITE);
         drawCentered("Offline-Modus: Tippen fuer neue", 1, 384, COL_GREY);
@@ -3603,7 +3606,7 @@ static void drawQuestPage(uint32_t now) {
   } else {
     char st[36];
     uint16_t tot = qDoneD + qDoneW + qDoneM;
-    snprintf(st, sizeof(st), "Erledigt: %u | Serie: %uT", tot, qStreak);
+    snprintf(st, sizeof(st), "Erledigt: %u | Tage: %u", tot, qStreak);
     drawCentered(st, 2, 140, COL_WHITE);
 
     static const int BX[3] = {123, 233, 343};
@@ -3659,14 +3662,16 @@ static void handleQuestTap(int x, int y, uint32_t now) {
     }
   }
   if (questTab < 3) {
-    if (hitRect(x, y, 105, 310, 256, 70)) {
-      if (!isQuestDone(questTab)) {
+    if (!isQuestDone(questTab)) {
+      if (hitRect(x, y, 74, 310, 188, 68)) {
         completeQuest(questTab, now);
-      } else if (!hasValidTime()) {
-        if (questTab == 0) { qOffD = (qOffD + 1) % Q_DAILY_N; prefs.putUShort("qod", qOffD); }
-        else if (questTab == 1) { qOffW = (qOffW + 1) % Q_WEEKLY_N; prefs.putUShort("qow", qOffW); }
-        else { qOffM = (qOffM + 1) % Q_MONTHLY_N; prefs.putUShort("qom", qOffM); }
+      } else if (hitRect(x, y, 266, 310, 128, 68)) {
+        swapQuest(questTab);
       }
+    } else if (!hasValidTime() && hitRect(x, y, 105, 310, 256, 70)) {
+      if (questTab == 0) { qOffD = (qOffD + 1) % Q_DAILY_N; prefs.putUShort("qod", qOffD); }
+      else if (questTab == 1) { qOffW = (qOffW + 1) % Q_WEEKLY_N; prefs.putUShort("qow", qOffW); }
+      else { qOffM = (qOffM + 1) % Q_MONTHLY_N; prefs.putUShort("qom", qOffM); }
     }
   } else {
     if (hitRect(x, y, 73, 282, 156, 54)) {
@@ -5232,6 +5237,13 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     page = P_QUEST; prevMainPage = P_QUEST; setPage = 0;
   } else if (k == "qdone") {
     completeQuest(constrain((int)v.toInt(), 0, 2), now);
+  } else if (k == "qskip") {
+    uint8_t qt = (uint8_t)constrain((int)v.toInt(), 0, 2);
+    swapQuest(qt);
+    questTab = qt;
+    page = P_QUEST;
+    prevMainPage = P_QUEST;
+    setPage = 0;
   } else if (k == "acc") {
     uint8_t a = (uint8_t)v.toInt();
     if (isAccUnlocked(a)) { accIdx = a; prefs.putUChar("acc", accIdx); }
