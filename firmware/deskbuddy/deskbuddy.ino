@@ -1,12 +1,12 @@
 // ===================================================================
-//  Deskbuddy - Firmware Stufe 5b: Moods (17 MoodiMe-Florks) & Vertikales Einstellungsmenue
+//  Deskbuddy - Firmware Stufe 6: Cozy-RPG Quests (429), Extras, Moods & Google Kalender
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
 //  Pins laut Waveshare Hardware Reference.
 //
 //  Bedienung am Buddy
 //   Streicheln (Augen-Seite)                  = Freude (wenn Emotionen An)
 //   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
-//   Wischen links/rechts                      = Hauptseiten (Augen, Moods, Uhr, Spruch)
+//   Wischen links/rechts                      = Hauptseiten (Augen, Moods, Quests, Uhr, Spruch)
 //   Antippen auf Moods                        = naechstes Meme / Rot-Gruen wechseln
 //   Hoch-/Runter-Wischen auf Moods            = Rot/Gruen-Status (Bitte nicht stoeren / Ansprechen)
 //   Hoch-/Runter-Wischen (Augen/Uhr/Spruch)   = Einstellungs-Menue (1/2 <-> 2/2, nochmal = Zurueck)
@@ -81,7 +81,7 @@ enum Expr {
   E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE,
   E_COUNT
 };
-enum Page { P_EYES, P_MOOD, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
+enum Page { P_EYES, P_MOOD, P_QUEST, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
 static const int CUSTOM_MOOD_N = 6;  // bis zu 6 eigene Mood-Slots ueber App
@@ -2176,7 +2176,36 @@ static uint8_t rotK = 1;        // Drehung 0..3 (je 90 Grad), 1 = USB-C unten im
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 2;  // tone_: 0 sarkastisch, 1 lieb, 2 gemischt
 static uint32_t customCol = 0x33CCFF;
 static uint8_t page = P_EYES, setPage = 0, prevMainPage = P_EYES, moodIdx = 0, moodSub = 0, dndMode = 0;
-static const int MAIN_PAGE_N = 4;  // Augen, Moods, Uhr, Spruch (Einstellungen ueber Hoch/Runter)
+static const int MAIN_PAGE_N = 5;  // Augen, Moods, Quests, Uhr, Spruch (Einstellungen ueber Hoch/Runter)
+
+// ---------------------------------------------------- Cozy-RPG Quest-Zustand & Belohnungen
+static const int SPEC_COL_BASE = PAL_N + 1;  // 6=Gold, 7=Polarlicht, 8=Regenbogen
+static const int SPEC_COL_N = 3;
+static const int ACC_N = 5;                  // 0=Keins, 1=Krone, 2=Herzen, 3=Blume, 4=Halo
+static const int LVL_N = 10;
+static const int BADGE_N = 6;
+static const uint32_t LVL_XP[LVL_N] = {0, 40, 100, 180, 280, 400, 540, 700, 880, 1080};
+static const char *LVL_TITLES[LVL_N] = {
+  "Neugieriger Funken", "Alltags-Entdecker", "Sonnen-Sammler", "Herzens-Wanderer", "Freude-Schenker",
+  "Gluecks-Finder", "Licht-Bringer", "Seelen-Freund", "Welten-Laechler", "Buddy-Legende"
+};
+static const char *ACC_NAMES[ACC_N] = {"Keins", "Krone", "Herzen", "Blume", "Halo"};
+static const uint8_t ACC_REQ_LVL[ACC_N] = {1, 2, 3, 5, 7};
+static const char *SPEC_COL_NAMES[SPEC_COL_N] = {"Gold", "Polarlicht", "Regenbogen"};
+static const uint8_t SPEC_COL_REQ[SPEC_COL_N] = {2, 4, 6};
+static const char *BADGE_NAMES[BADGE_N] = {"Start", "Woche", "Monat", "10x", "Serie", "Herz"};
+
+static uint32_t qXp = 0;
+static uint16_t qDoneD = 0, qDoneW = 0, qDoneM = 0, qStreak = 0;
+static uint16_t qOffD = 0, qOffW = 0, qOffM = 0;
+static uint8_t qBadges = 0, accIdx = 0, questTab = 0;
+static int32_t qLastD = 0, qLastW = 0, qLastM = 0;
+static uint32_t questCelebUntil = 0;
+static int questCelebXp = 0;
+static bool questCelebLvlUp = false;
+static char questCelebNote[36] = "";
+static void updateBleStateChar();
+
 static bool dailyQuoteActive = false;
 static String dailyQuoteText = "";
 static int32_t lastQuoteDay = 0;
@@ -2595,6 +2624,449 @@ static const char *LIEB[] = {
 static const int NS = sizeof(SARK) / sizeof(SARK[0]);
 static const int NL = sizeof(LIEB) / sizeof(LIEB[0]);
 
+// ---------------------------------------------------- Versteckte 429 Cozy-RPG Quests (365 Tag + 52 Woche + 12 Monat)
+static const char *Q_DAILY[] PROGMEM = {
+  "Geh heute 10 Minuten an der frischen Luft spazieren.",
+  "Mach 5 Minuten lang ganz entspannt Schultern und Nacken locker.",
+  "Nimm heute einmal bewusst die Treppe statt dem Aufzug.",
+  "Stell dich fuer 3 Minuten ans offene Fenster und atme tief durch.",
+  "Lauf eine kleine Extrarunde um den Block ohne Ziel.",
+  "Mach einen kurzen Spaziergang und achte nur auf Geraeusche.",
+  "Streck dich direkt nach dem Aufstehen einmal bis in die Zehen.",
+  "Geh heute in der Pause kurz vor die Tuer und tanke Tageslicht.",
+  "Spaziere 15 Minuten lang in deinem liebsten Tempo ohne Handy.",
+  "Mach 10 Kniebeugen oder leichte Dehnuebungen zwischendurch.",
+  "Such dir draussen eine Bank und sitz einfach kurz in der Sonne.",
+  "Geh heute zu Fuss einkaufen oder erledige einen Weg zu Fuss.",
+  "Schuettel nach der Arbeit Arme und Beine 30 Sekunden aus.",
+  "Mach einen kurzen Abendspaziergang und schau in den Himmel.",
+  "Steh heute jede Stunde einmal auf und geh ein paar Schritte.",
+  "Kreise deine Hand- und Fussgelenke ganz in Ruhe fuer 2 Minuten.",
+  "Lauf heute eine Strasse entlang, in der du selten bist.",
+  "Bleib draussen stehen und spuere Wind oder Sonne auf der Haut.",
+  "Tanze zu genau einem Lieblingssong durch dein Zimmer.",
+  "Mach einen 10-Minuten-Walk waehrend du einen Podcast hoerst.",
+  "Geh heute eine Station frueher raus und lauf den Rest.",
+  "Lehn dich an eine Wand oder ein Gelaender und dehn den Ruecken.",
+  "Mach draussen 5 ganz bewusste tiefe Atemzuege in den Bauch.",
+  "Geh heute barfuss ueber Teppich, Gras oder kuehlen Boden.",
+  "Mach eine Mini-Wanderung im naechsten Gruen oder Park.",
+  "Schau heute beim Gehen nach oben statt aufs Display.",
+  "Geh ein Stueck schneller fuer 3 Minuten und werde wieder langsam.",
+  "Mach eine kurze Yoga- oder Katzenbuckel-Dehnung auf dem Boden.",
+  "Trink ein Glas Wasser und geh dazu einmal durch alle Raeume.",
+  "Mach einen kleinen Spaziergang kurz vor Sonnenuntergang.",
+  "Lauf heute ohne Kopfhoerer durch die Stadt oder Natur.",
+  "Leg die Haende in den Nacken und oeffne kurz deinen Brustkorb.",
+  "Such draussen nach dem naechsten Baum und schau ihm kurz zu.",
+  "Geh heute mittag einmal um ein Gebaeude oder einen Teich herum.",
+  "Mach 2 Minuten Wadenheben waehrend der Kaffee oder Tee zieht.",
+  "Steig aufs Rad oder mach einen flotten 15-Minuten-Spaziergang.",
+  "Geh heute bewusst langsam, als haettest du alle Zeit der Welt.",
+  "Streck die Arme hoch zum Himmel und gaehn einmal herzhaft.",
+  "Mach eine kurze Atem-Pause auf dem Balkon oder vor der Haustuer.",
+  "Lauf heute einmal ans Wasser: Fluss, Bach, See oder Brunnen.",
+  "Leg dich fuer 3 Minuten flach auf den Ruecken und entspann alles.",
+  "Mach beim Zaehneputzen kurz Balance auf einem Bein.",
+  "Spaziere heute an einem Feld, Park oder einer Allee vorbei.",
+  "Geh nach dem Essen 10 Minuten locker umher fuer gute Laune.",
+  "Such heute draussen eine sonnige Ecke und bleib 5 Minuten.",
+  "Lockere deine Kiefern und lass die Schultern bewusst sinken.",
+  "Geh heute einmal frueh morgens oder spaet abends kurz raus.",
+  "Mach 5 tiefe Ausfallschritte links und rechts ganz ohne Eile.",
+  "Schau heute mindestens einmal weit in die Ferne fuer die Augen.",
+  "Lauf eine ungewohnte Abkuerzung oder Nebenstrasse auf dem Heimweg.",
+  "Steh auf, dreh dich zum Licht und laechle in die Luft.",
+  "Mach einen Mini-Spaziergang nur bis zur naechsten Kreuzung.",
+  "Lass dir heute fuer 5 Minuten frischen Wind um die Nase wehen.",
+  "Beweg dich heute fuer 10 Minuten genau so, wie es Spass macht.",
+  "Schlendere heute gemuetlich durch ein ruhiges Wohnviertel.",
+  "Mach eine 3-Minuten-Pause mit Kreisen beider Schultern nach hinten.",
+  "Geh heute ein Stueck durchs Gruene und zaehle 5 Baeume.",
+  "Steh beim Telefonieren auf und lauf entspannt hin und her.",
+  "Mach heute eine kurze Stretch-Session vor dem Schlafengehen.",
+  "Geh raus, auch wenn das Wetter grau ist, fuer nur 5 Minuten.",
+  "Such draussen einen Punkt am Horizont und schau 1 Minute hin.",
+  "Mach heute einen langsamen Verdauungsspaziergang nach dem Lunch.",
+  "Streck jede Seite deines Koerpers sanft wie eine Katze.",
+  "Lauf heute eine Runde um einen Spielplatz, Park oder Sportplatz.",
+  "Atme 4 Sekunden ein, halte kurz, atme 6 Sekunden ruhig aus.",
+  "Geh heute einmal ueber Kopfsteinpflaster, Waldweg oder Schotter.",
+  "Setz dich heute fuer 5 Minuten draussen hin und schau einfach.",
+  "Mach heute 20 lockere Hampelmaenner oder marschiere auf der Stelle.",
+  "Spaziere heute einmal ohne Einkaufsliste an Schaufenstern vorbei.",
+  "Mach einen kurzen Frueh- oder Abendrundgang um das eigene Haus.",
+  "Oeffne zwei Fenster weit fuer frische Durchzug-Energie.",
+  "Schliesse die Augen beim Strecken und spuere jeden Muskel.",
+  "Lass heute die Beine baumeln oder leg sie 5 Minuten hoch.",
+  "Mach ein Foto von etwas, das dich heute spontan zum Laecheln bringt.",
+  "Fotografiere ein schoenes Lichtspiel oder einen Schatten an der Wand.",
+  "Mach ein Bild von deinem Kaffee, Tee oder Lieblingsgetraenk.",
+  "Fotografiere eine Pflanze, Blume oder ein Blatt ganz aus der Naehe.",
+  "Mach ein Foto vom heutigen Himmel - egal ob blau, wolkig oder bunt.",
+  "Finde draussen deine heutige Lieblingsfarbe und fotografiere sie.",
+  "Mach ein lustiges oder niedliches Foto mit deinem Buddy auf dem Tisch.",
+  "Fotografiere ein interessantes altes Gebaeude, Tor oder Fenster.",
+  "Mach ein Foto von einem Tier: Hund, Katze, Vogel oder Kaefer.",
+  "Knipse heute ein Detail, an dem du sonst immer vorbeigehst.",
+  "Mach ein Foto von einer Spiegelung in einer Pfuetze oder Scheibe.",
+  "Fotografiere ein Schild mit einem witzigen oder schoenen Wort.",
+  "Mach ein Bild von deinem aktuellen Ausblick aus dem Fenster.",
+  "Suche eine Tuer in einer besonderen Farbe und mach ein Foto.",
+  "Fotografiere heute etwas Rundes, etwas Gelbes oder etwas Kleines.",
+  "Mach ein Abendlicht- oder Lampen-Foto fuer eine warme Stimmung.",
+  "Knipse eine Wolke, die aussieht wie ein Tier oder eine Figur.",
+  "Mach ein Foto von deinen Schuhen auf einem schoenen Untergrund.",
+  "Fotografiere ein Kunstwerk, Graffiti oder Strassenschild unterwegs.",
+  "Mach ein Bild von einem gemuetlichen Platz, den du heute siehst.",
+  "Fotografiere Regentropfen, Tau oder Glitzer auf einer Oberflaeche.",
+  "Mach ein Foto von deinem heutigen Lieblingssnack oder Essen.",
+  "Finde drei gleiche Dinge nebeneinander und fotografiere sie.",
+  "Mach ein Foto aus einer tiefen Perspektive, fast vom Boden aus.",
+  "Fotografiere einen Baum oder Zweig gegen den hellen Himmel.",
+  "Mach ein Schwarz-Weiss-Foto von etwas ganz Alltaeglichem.",
+  "Knipse etwas Herzfoermiges, das dir heute zufaellig begegnet.",
+  "Mach ein Foto von deinem Arbeitsplatz mit kleiner Wohlfuehl-Deko.",
+  "Fotografiere eine Treppe, Gasse oder Bruecke mit schoenen Linien.",
+  "Mach ein Bild von einem Buch, Notizheft oder Stift, das du magst.",
+  "Fotografiere heute ein schoenes Muster in Holz, Stein oder Stoff.",
+  "Mach ein Foto von etwas, wofuer du heute dankbar sein kannst.",
+  "Knipse eine lustige Grimasse oder ein ehrliches Laecheln als Selfie.",
+  "Fotografiere ein Fahrrad, eine Bank oder eine alte Strassenlaterne.",
+  "Mach ein Bild von warmem Licht durch Vorhaenge oder Blaetter.",
+  "Finde die kleinste Blume in deiner Naehe und fotografiere sie.",
+  "Mach ein Foto von deiner Lieblings-Tasse in Szene gesetzt.",
+  "Fotografiere etwas Blaues und schicke es jemandem ohne Kommentar.",
+  "Mach ein Foto von einem Weg, der dich neugierig macht.",
+  "Knipse eine schoene Schrift oder ein Plakat auf der Strasse.",
+  "Mach ein Foto von deinem Schatten in lustiger Pose.",
+  "Fotografiere heute ein Stueck Natur mitten in der Stadt.",
+  "Mach ein Bild von deinen Haenden mit einer warmen Tasse.",
+  "Fotografiere etwas Altes neben etwas ganz Modernem.",
+  "Mach ein Foto von einem ruhigen Moment nur fuer dein Album.",
+  "Finde draussen eine Zahl (Hausnummer, Uhr) und knipse sie kreativ.",
+  "Mach ein Foto von etwas Rotem, das dir heute Kraft gibt.",
+  "Fotografiere den Sonnenstrahl, der irgendwo reinfaellt.",
+  "Mach heute genau ein Foto, das deinen Tag perfekt beschreibt.",
+  "Knipse eine Katze am Fenster oder einen Vogel auf dem Dach.",
+  "Fotografiere einen Briefkasten, eine Klinke oder ein altes Schloss.",
+  "Mach ein Foto von einem Getraenk mit schoenem Schaum oder Eis.",
+  "Fotografiere draussen ein Moos-Polster, Stein oder Rinde ganz nah.",
+  "Mach ein Bild von deinem Buddy mit Blick ins Gruene oder Zimmer.",
+  "Fotografiere ein witziges Detail in einem Schaufenster.",
+  "Mach ein Foto in der Daemmerung, wenn die ersten Lichter angehen.",
+  "Knipse einen gemuetlichen Sessel, Kissen oder eine Decke daheim.",
+  "Fotografiere heute eine Bruecke, einen Steg oder ein Gelaender.",
+  "Mach ein Foto von etwas Gruenem, das frisch gewachsen ist.",
+  "Fotografiere eine schoene Tuerglocke oder ein Namensschild.",
+  "Mach heute drei schnelle Fotos in 1 Minute und waehl das beste.",
+  "Knipse eine Kurve, einen Bogen oder eine Spirale im Alltag.",
+  "Mach ein Foto vom Mond, einem Stern oder Abendrot am Himmel.",
+  "Fotografiere dein aktuelles Lieblingsteil oder Accessoire.",
+  "Mach ein Bild von einer sauberen, aufgeraeumten kleinen Ecke.",
+  "Fotografiere ein Blatt im Wind oder am Boden in Herbst/Gruen.",
+  "Mach ein Foto von einer schoenen Verpackung, Karte oder Briefmarke.",
+  "Knipse eine Tuer, durch die du gern einmal schauen wuerdest.",
+  "Mach ein Foto von warmen Farben am Abend fuer spaeter.",
+  "Fotografiere heute ein kleines Detail, das fast niemand sieht.",
+  "Mach ein Bild von deinem liebsten Ruheort heute.",
+  "Knipse heute ein Souvenir des Tages fuer deine eigene Galerie.",
+  "Fotografiere ein Laecheln - deins oder etwas, das so aussieht.",
+  "Besuche heute eine Strasse oder Ecke im Viertel, die du nicht kennst.",
+  "Hol dir heute deinen Kaffee oder ein Wasser in einem kleinen Laden.",
+  "Setz dich auf eine Parkbank in deiner Naehe, auf der du nie sitzt.",
+  "Schau heute kurz in eine Buecherei, Buchhandlung oder Leseecke.",
+  "Besuche einen kleinen Wochenmarkt, Baecker oder Tante-Emma-Laden.",
+  "Geh heute zu einem Aussichtspunkt, Huegel oder einer Bruecke nahebei.",
+  "Entdecke einen kleinen Innenhof, Durchgang oder Pfad in der Naehe.",
+  "Geh an einem Brunnen oder Denkmal vorbei und lies die Inschrift.",
+  "Besuche heute fuer 5 Minuten einen ruhigen Garten, Park oder Wald.",
+  "Probier heute einen Tee, Snack oder ein Gebaeck aus einer neuen Ecke.",
+  "Schau in einen offenen Buecherschrank und stoeber zwei Minuten.",
+  "Geh heute bewusst zu einem anderen Baecker oder Supermarkt als sonst.",
+  "Lauf an einem Spielplatz oder Sportfeld vorbei und spuer die Energie.",
+  "Besuche einen Blumenladen oder schau einfach alle Farben an.",
+  "Entdecke heute ein kleines Cafe oder einen Kiosk nur durch Vorbeigehen.",
+  "Such dir einen ruhigen Ort draussen und bleib dort 5 Minuten offline.",
+  "Schau dir heute ein altes Rathaus, Kirche oder Fachwerkhaus an.",
+  "Geh heute an einem Bahnhof, Hafen oder Kanal vorbei und schau kurz.",
+  "Besuche heute einen Schreibwarenladen oder schau schoene Karten an.",
+  "Nimm auf dem Rueckweg heute mal eine andere Strassenseite.",
+  "Geh heute bis zum Ende einer Sackgasse oder kleinen Gasse.",
+  "Entdecke einen besonderen Baum in deiner Umgebung und merk ihn dir.",
+  "Besuche ein kleines Museum, eine Galerie oder schau ins Schaufenster.",
+  "Geh heute an einem Ort vorbei, an dem du frueher oft warst.",
+  "Finde in deiner Naehe den ruhigsten Sitzplatz unter freiem Himmel.",
+  "Lauf heute durch eine Passage oder Arkade, auch ohne zu kaufen.",
+  "Besuche heute einen Hofladen, Gemuesestand oder Teeladen.",
+  "Geh zu einer Haltestelle weiter und entdecke, was dort herum steht.",
+  "Schau heute abend in ein beleuchtetes Viertel oder eine Fussgaengerzone.",
+  "Besuche einen Ort mit Wasser ganz in deiner erreichbaren Naehe.",
+  "Steig auf eine hoehere Treppe oder Terrasse mit Blick ueber Daecher.",
+  "Entdecke heute ein kleines Schild oder Stolperstein auf dem Gehweg.",
+  "Schau kurz in ein Antiquariat, Second-Hand-Laden oder Flohmarkt.",
+  "Geh heute einmal um einen ganzen Park oder Teich herum.",
+  "Finde ein neues Lieblingsplaetzchen in maximal 10 Minuten Entfernung.",
+  "Besuche heute eine ruhige Bank, Holzhuette oder einen Pavillon.",
+  "Geh bewusst an einem Ort vorbei, wo viel Vogelgezwitscher ist.",
+  "Such heute einen Platz mit Abendsonne in deiner unmittelbaren Naehe.",
+  "Entdecke eine neue Abzweigung bei deinem gewohnten Spazierweg.",
+  "Schau heute bei einem Baecker nach einer Leckerei, die du selten isst.",
+  "Besuche eine ruhige Ecke auf dem Campus, Hof oder Gemeindegarten.",
+  "Geh heute an einer Mauer mit schoenem Efeu oder Bluemen vorbei.",
+  "Finde heute einen Briefkasten auf einem anderen Weg als gewohnt.",
+  "Schau in ein kleines Kunsthandwerk- oder Keramik-Schaufenster.",
+  "Besuche heute kurz einen Ort, der nach frischem Holz oder Brot riecht.",
+  "Lauf heute ueber eine Fussgaengerbruecke und schau kurz hinunter.",
+  "Entdecke heute ein Gebaeude-Jahr in einer alten Fassade.",
+  "Geh heute zu einem Platz mit schoenen alten Baeumen.",
+  "Nimm heute den etwas laengeren, aber viel grueneren Weg nach Hause.",
+  "Finde eine Ecke, in der man heute fast keinen Autoverkehr hoert.",
+  "Schau dir heute einen kleinen Stadtteilplan oder Wanderweg-Tafel an.",
+  "Besuche heute einen Musik- oder Plattenladen oder hoer Strassenmusik.",
+  "Geh heute an einem Ort vorbei, der dich an Urlaub erinnert.",
+  "Such in deiner Umgebung nach einer schoenen alten Haus-Tuer.",
+  "Geh heute kurz ans Ufer, einen Steg oder ein Gelaender am Wasser.",
+  "Entdecke heute eine kleine Gruenanlage zwischen den Haeusern.",
+  "Besuche einen Ort mit viel Platz fuer weiten Blick in den Himmel.",
+  "Schau heute an einer Pinnwand im Supermarkt oder Viertel vorbei.",
+  "Geh heute an einem Gewaechshaus, Balkon-Dschungel oder Beet vorbei.",
+  "Finde einen ruhigen Ort fuer deinen Nachmittagstee oder Wasser.",
+  "Geh heute einmal bewusst ueber einen Marktplatz oder Kirchplatz.",
+  "Entdecke heute auf deinem Weg mindestens drei neue Details.",
+  "Besuche eine kleine Backstube oder ein Eiscafe im Nachbarblock.",
+  "Geh heute zu einem Ort, den du dir schon lange ansehen wolltest.",
+  "Schau dir heute abend die Lichter eines belebten Platzes kurz an.",
+  "Finde heute einen schattigen Pfad oder eine sonnige Mauer.",
+  "Besuche heute eine Ecke, die auch bei Regen gemuetlich aussieht.",
+  "Geh an einem Kindergarten oder Park vorbei und hoer kurz froehliche Stimmen.",
+  "Entdecke ein kleines Denkmal, Brunnenfigur oder Sonnenuhr.",
+  "Such heute bewusst nach Schoenem in deinem eigenen Wohngebiet.",
+  "Geh heute durch eine ruhige Allee und spuere die Weite.",
+  "Besuche heute einen Platz, an dem du tief durchatmen kannst.",
+  "Nimm dir vor, morgen noch einmal an einem schoenen Ort vorbeizugehen.",
+  "Schreib jemandem eine kurze Nachricht, warum du ihn oder sie schaetzt.",
+  "Mach heute einer fremden oder bekannten Person ein ehrliches Kompliment.",
+  "Bedanke dich heute besonders herzlich beim Kassierer, Fahrer oder Baecker.",
+  "Schenke heute drei Menschen unterwegs ein echtes, warmes Laecheln.",
+  "Ruf jemanden an, der sich ueber deine Stimme garantiert freut.",
+  "Schicke einem lieben Menschen ein lustiges Foto oder eine Erinnerung.",
+  "Halt heute jemandem freundlich die Tuer auf und wunsch einen schoenen Tag.",
+  "Leg jemandem zu Hause oder im Buero eine nette Mini-Notiz hin.",
+  "Frage heute jemanden wirklich aufmerksam: Wie geht es dir eigentlich?",
+  "Bring jemandem ohne Anlass einen Kaffee, Tee oder kleinen Snack mit.",
+  "Lass heute beim Einkaufen oder im Verkehr jemanden freundlich vor.",
+  "Schreib einer Person aus frueheren Tagen ein kurzes: Hab an dich gedacht!",
+  "Lobe heute die Arbeit oder Muehe von jemandem in deiner Naehe.",
+  "Hoer heute einem Menschen ganz ohne Unterbrechung 5 Minuten zu.",
+  "Teile ein Lied, Video oder Buch, das jemandem heute Kraft geben koennte.",
+  "Hilf heute jemandem bei einer kleinen Sache, bevor er danach fragt.",
+  "Schicke deinen Eltern, Geschwistern oder Freunden eine liebe Sprachnachricht.",
+  "Hinterlasse in einem oeffentlichen Buch oder Cafe einen kleinen Grusszettel.",
+  "Wuensche heute dem Nachbarn oder Postboten einen wunderbaren Tag.",
+  "Sag einem Menschen ganz direkt danke fuer etwas, das sonst untergeht.",
+  "Stell jemandem ein Glas Wasser, Tee oder Obst einfach liebevoll hin.",
+  "Schick jemandem heute drei ehrliche Dinge, die du an ihm magst.",
+  "Gib heute an einem guten Ort ein kleines freundliches Trinkgeld.",
+  "Erinnere jemanden daran, dass er heute schon genug geleistet hat.",
+  "Umarme heute jemanden aus deiner Familie oder Freundeskreis etwas laenger.",
+  "Schreib eine nette Bewertung fuer ein kleines Lieblingsgeschaeft.",
+  "Nimm heute jemanden gedanklich in Schutz und verbreite keinen Tratsch.",
+  "Lass jemandem den besseren Platz, Sitz oder Schattenplatz.",
+  "Frag einen Kollegen oder Freund, ob du ihm heute etwas abnehmen kannst.",
+  "Schenke einem Kind oder Haustier heute 5 Minuten volle Aufmerksamkeit.",
+  "Schicke einer gestressten Person ein beruhigendes Bild oder einen Gruss.",
+  "Bedanke dich heute beim Partner oder Mitbewohner fuer eine Kleinigkeit.",
+  "Teile heute etwas Leckeres, statt es allein zu essen.",
+  "Schreib jemandem: Ich bin froh, dass es dich in meinem Leben gibt!",
+  "Gruesse heute auf der Strasse auch Menschen, an denen man sonst vorbei geht.",
+  "Nimm eine kleine Muell- oder Verpackungssache draussen kurz mit zum Eimer.",
+  "Empfehle jemandem ein Buch, Film oder Cafe von Herzen weiter.",
+  "Mach jemandem ein Foto von ihm selbst in einem schoenen Moment.",
+  "Schicke heute eine Postkarte oder plane einen kleinen Brief fuer jemanden.",
+  "Verzeihe heute jemandem eine kleine Ungeschicklichkeit sofort mit Laecheln.",
+  "Frag eine aeltere Person in deiner Naehe kurz, ob sie Hilfe braucht.",
+  "Schreib jemandem heute vor dem Schlafengehen: Schlaf gut und schoen!",
+  "Mach jemandem Mut fuer eine Aufgabe, die ihm gerade schwerfaellt.",
+  "Schenke heute beim Spazieren einem Tierfreund ein nettes Wort.",
+  "Bring eine Blume, ein schoenes Blatt oder Stein als Mini-Mitbringsel heim.",
+  "Sag heute einmal mehr Bitte und Danke mit ganzem Herzen.",
+  "Schick einem Freund ein Meme, bei dem ihr sicher lachen muesst.",
+  "Mach jemandem eine kleine Playlist oder schick 3 passende Songs.",
+  "Raeum fuer jemanden eine kleine Pflicht weg, damit er sich freut.",
+  "Erzaehle jemandem heute ehrlich, was dich an ihm inspiriert.",
+  "Lass heute beim Telefonieren dem anderen bewusst den ersten Raum.",
+  "Spende heute ein paar Cent oder einen kleinen Betrag fuer etwas Gutes.",
+  "Mach heute auf dem Tisch fuer jemanden ein kleines liebevolles Detail.",
+  "Schreib einer Person nach einem Treffen noch kurz: War sehr schoen mit dir!",
+  "Schenke heute jedem Missgeschick eines anderen ein sanftes Laecheln.",
+  "Teile heute einen guten Tipp oder ein Rezept mit jemandem.",
+  "Frag heute nach einem Projekt oder Hobby einer anderen Person nach.",
+  "Schreib jemandem eine kurze Motivation fuer den Rest der Woche.",
+  "Gib heute jemandem das Gefuehl, wirklich willkommen zu sein.",
+  "Stell eine Schale Wasser fuer Voegel oder Insekten draussen auf.",
+  "Mach heute bewusst Platz fuer andere auf dem Buergersteig mit Laecheln.",
+  "Schicke heute zwei Menschen hintereinander jeweils einen warmen Gruss.",
+  "Danke heute jemandem fuer seine Geduld oder Freundlichkeit.",
+  "Erwaehne eine gute Eigenschaft von jemandem in der Runde positiv.",
+  "Schenke heute deiner Oma, Opa, Tante oder Onkel eine kleine Aufmerksamkeit.",
+  "Mach heute eine Sache richtig ordentlich, damit sich andere mitfreuen.",
+  "Schreib einem Freund ein ehrliches: Wann sehen wir uns mal wieder?",
+  "Laechle heute jemanden an, der etwas muede oder gestresst wirkt.",
+  "Teile ein Kompliment ueber jemandes Stil, Lachen oder Idee.",
+  "Bereite jemandem heute eine kleine suesse oder gesunde Ueberraschung.",
+  "Sei heute genau der freundliche Mensch, dem du selbst gern begegnest.",
+  "Schicke einem Menschen heute einfach ein Herz ohne grossen Anlass.",
+  "Geh heute freundlich und sanft mit jedem um - inklusive dir selbst.",
+  "Trinke heute in aller Ruhe ein grosses Glas Wasser mehr als gewohnt.",
+  "Nimm dir heute 10 Minuten Zeit fuer gar nichts - einfach nur sein.",
+  "Schreib abends 3 kleine Dinge auf, die heute gut geklappt haben.",
+  "Leg das Handy heute fuer 30 Minuten in ein anderes Zimmer.",
+  "Hoere ein Lieblingslied ganz bewusst von Anfang bis Ende mit geschlossenen Augen.",
+  "Sprich heute mit dir selbst so liebevoll wie mit deinem besten Freund.",
+  "Mach heute eine kleine Ecke zu Hause ordentlich, nur fuer dein gutes Gefuehl.",
+  "Trink eine Tasse Tee oder Kaffee ganz langsam und ohne nebenbei zu tippen.",
+  "Atme 5 Mal tief ein und lass beim Ausatmen eine Sorge einfach gehen.",
+  "Sag heute einmal freundlich Nein zu etwas, das dich nur stresst.",
+  "Giess deine Pflanzen oder streichel ein Tier mit voller Ruhe.",
+  "Schreib einen Gedanken auf Papier, damit dein Kopf heute leichter wird.",
+  "Mach heute 5 Minuten Augen-Pause weg von jedem Bildschirm.",
+  "Geniesse heute dein Essen ganz bewusst ohne Fernseher oder Handy.",
+  "Vergib dir selbst eine Kleinigkeit, die heute nicht perfekt lief.",
+  "Mach heute abend warmes, gedaempftes Licht an und komm sanft runter.",
+  "Laechle dich heute einmal kurz im Spiegel an und sag: Ich mach das gut.",
+  "Zieh dir heute etwas an, worin du dich rundum wohl und weich fuehlst.",
+  "Lass heute bewusst eine unwichtige Aufgabe fuer morgen liegen ohne Schuld.",
+  "Nimm heute drei tiefe Seufzer und entspann Kiefer und Stirn.",
+  "Lies heute 5 Seiten in einem Buch oder Magazin einfach zum Vergnuegen.",
+  "Hoere heute 5 Minuten lang Naturgeraeusche oder Regen zum Durchatmen.",
+  "Mach eine digitale Mini-Diaet: heute 1 Stunde keine Nachrichten checken.",
+  "Denke an eine Person oder Erinnerung, die dir sofort Waerme gibt.",
+  "Mach heute etwas nur fuer dich, ohne produktiv sein zu muessen.",
+  "Zaehl beim Einatmen bis 4 und beim Ausatmen langsam bis 6.",
+  "Schau dir heute drei schoene Fotos aus deinem eigenen Handy-Album an.",
+  "Bereite dir heute eine Mahlzeit oder ein Snack richtig schoen auf dem Teller zu.",
+  "Beende eine kleine 2-Minuten-Sache, die du schon lange vor dir herschiebst.",
+  "Schliesse heute fuer 3 Minuten die Augen und hoer auf deinen Herzschlag.",
+  "Nimm heute bewusst wahr, wie gut sich eine warme Dusche oder Haendewaschen anfuehlt.",
+  "Schreibe heute eine einzige Sache auf, auf die du diese Woche stolz bist.",
+  "Lass heute die Schultern sinken, immer wenn du deinen Buddy anschaust.",
+  "Mach dir heute abend frische Bettwaesche oder schuettle die Kissen gut auf.",
+  "Schalte heute fuer eine halbe Stunde alle Benachrichtigungen auf stumm.",
+  "Spuere beim naechsten Schritt ganz bewusst, wie deine Fuesse den Boden beruehren.",
+  "Sag dir heute selbst: Ich muss heute nicht alles schaffen.",
+  "Zieh heute einmal tief frischen Duft ein: Kaffee, Zitrone, Regen oder Seife.",
+  "Mach heute eine kurze Pause, BEVOR du komplett muede bist.",
+  "Schau heute einem Sonnenuntergang oder der Daemmerung fuer 3 Minuten zu.",
+  "Ordne heute genau 5 Dateien, Fotos oder einen kleinen Stapel Papier.",
+  "Tu heute etwas Kreatives fuer 10 Minuten: kritzeln, malen oder summen.",
+  "Nimm dir vor, heute abend 20 Minuten frueher ins Bett zu gehen.",
+  "Goenn dir heute dein Lieblingsgetraenk in deiner schoensten Tasse.",
+  "Lass heute die Meinungen anderer einfach mal draussen vor der Tuer.",
+  "Denke heute an 3 Dinge an deinem Koerper, fuer die du dankbar bist.",
+  "Mach heute einen langsamen Start in den Tag ohne sofortiges Scrollen.",
+  "Summ oder sing heute unter der Dusche oder in der Kueche ein Lied.",
+  "Raeum heute Abend den Schreibtisch in 2 Minuten fuer morgen auf.",
+  "Mach heute eine Mini-Meditation: einfach 10 ruhige Atemzuege zaehlen.",
+  "Erlaube dir heute, auch mal albern oder vertraeumt zu sein.",
+  "Nimm heute eine schoene Erinnerung mit in den Schlaf statt Sorgen.",
+  "Lass heute Vergleiche mit anderen komplett los - dein Tempo zaehlt.",
+  "Spuere heute beim Lachen bewusst, wie leicht der Bauch sich anfuehlt.",
+  "Mach heute einen kleinen Wunschzettel nur mit schoenen Erlebnissen.",
+  "Putz heute kurz deinen Bildschirm oder die Brille fuer klaren Blick.",
+  "Atme draussen tief ein und denk an etwas, das gut werden wird.",
+  "Geniesse heute genau einen Moment voll und ganz ohne ihn zu bewerten.",
+  "Mach heute 5 Minuten Power-Napping oder einfach Augen ausruhen.",
+  "Schreibe einen kurzen Satz ueber das Beste an deinem heutigen Tag.",
+  "Streiche dir heute sanft ueber die Haende und danke ihnen fuer alles.",
+  "Lass heute einmal bewusst die Stille im Raum wirken ohne Musik.",
+  "Mach heute etwas Langsames mit den Haenden: kochen, falten oder pflanzen.",
+  "Sag heute innerlich Danke fuer dein Zuhause und dein gemuetliches Bett.",
+  "Goenne deinen Gedanken heute einfach mal Pause wie Wolken am Himmel.",
+  "Nimm heute das Wetter genau so an, wie es ist, und mach das Beste draus.",
+  "Suche heute nach drei guten Gruenden, morgen froehlich aufzuwachen.",
+  "Leg heute vor dem Einschlafen das Handy ausser Reichweite vom Bett.",
+  "Spuere heute bewusst Waerme - von einer Decke, Sonne oder Tasse.",
+  "Erinnere dich heute: Kleine Schritte jeden Tag veraendern ganze Jahre.",
+  "Mach heute deinen Frieden mit einem unperfekten Detail des Tages.",
+  "Atme ruhig ein, laechle dem DeskBuddy zu und sei lieb mit dir.",
+  "Danke dir selbst dafuer, dass du heute auf dich geachtet hast.",
+};
+static const int Q_DAILY_N = sizeof(Q_DAILY) / sizeof(Q_DAILY[0]);
+
+static const char *Q_WEEKLY[] PROGMEM = {
+  "Mach diese Woche einen laengeren Spaziergang von mindestens 45 Minuten an einem schoenen Ort.",
+  "Fotografiere diese Woche an 5 Tagen je ein kleines schoenes Moment-Foto.",
+  "Besuche ein Cafe, einen Park oder ein Viertel, wo du lange nicht warst.",
+  "Ruf diese Woche einen Menschen an, mit dem du schon lange mal sprechen wolltest.",
+  "Mach diese Woche einen ganzen Abend lang 2 Stunden komplett bildschirmfrei.",
+  "Bereite ein leckeres Essen oder Dessert mit viel Liebe nur fuer dich oder andere zu.",
+  "Schreib jemandem diese Woche eine echte Karte oder einen handgeschriebenen Brief.",
+  "Mach eine kleine Foto-Safari: suche 5 schoene Tueren oder Pflanzen in der Naehe.",
+  "Sortiere eine Schublade oder Ecke aus und spende/verschenke etwas Gutes.",
+  "Schau dir diese Woche bewusst mindestens einen Sonnenaufgang oder Sonnenuntergang an.",
+  "Unternimm einen kleinen Ausflug ins Gruene: Wald, See, Fluss oder Feldweg.",
+  "Ueberrasche diese Woche jemanden mit einer kleinen, unerwarteten Aufmerksamkeit.",
+  "Probier diese Woche ein neues Rezept, einen neuen Tee oder ein neues Obst.",
+  "Mach 3 Mal diese Woche 10 Minuten Dehnung oder ruhige Bewegung fuer den Ruecken.",
+  "Besuche diese Woche eine Buecherei, Museum, Markt oder botanische Ecke.",
+  "Loesche 50 alte Screenshot- oder Muellfotos auf dem Handy und speichere 3 Lieblingsbilder.",
+  "Verbringe diese Woche bewusst eine Stunde draussen ganz ohne Kopfhoerer.",
+  "Mach jemandem diese Woche ein richtig ausfuehrliches, ehrliches Kompliment.",
+  "Leg dir eine neue Wohlfuehl-Playlist mit 10 Songs an, die dir gute Laune machen.",
+  "Geh diese Woche an einen Ort am Wasser und bleib dort 15 Minuten sitzen.",
+  "Backe oder koche etwas und teile eine Portion mit Nachbarn, Freunden oder Kollegen.",
+  "Lies diese Woche ein gutes Stueck in einem Buch, das dich inspiriert.",
+  "Mach eine kleine Radtour oder einen Entdecker-Spaziergang durch Nachbarorte.",
+  "Ruf deine Familie oder enge Freunde an und frag nur nach ihren schoenen Erlebnissen.",
+  "Gestalte diese Woche eine kleine Ecke zu Hause besonders gemuetlich mit Licht oder Blume.",
+  "Mach 5 kreative Handy-Fotos nur zum Thema Schatten, Licht oder Spiegelung.",
+  "Probiere diese Woche einmal morgens vor dem Handy 15 Minuten in Ruhe wach zu werden.",
+  "Sag diese Woche bei 3 Menschen ganz bewusst Danke fuer etwas Konkretes.",
+  "Besuche diese Woche einen kleinen lokalen Laden statt online zu bestellen.",
+  "Schreib diese Woche eine kleine Liste mit 10 Dingen, auf die du dich freust.",
+  "Mach diese Woche ein Picknick auf einer Bank, Wiese oder dem Wohnzimmerboden.",
+  "Schicke 3 verschiedenen Freunden diese Woche ein ehrliches liebes Sprachmemo.",
+  "Beobachte diese Woche 15 Minuten lang draussen Tiere, Wolken oder Baeume.",
+  "Goenn dir diese Woche ein richtig langes Bad, Fussbad oder Wellness-Stunde daheim.",
+  "Entdecke diese Woche einen neuen Wander-, Spazier- oder Radweg in deiner Umgebung.",
+  "Mach diese Woche ein Erinnerungsfoto mit einem lieben Menschen zusammen.",
+  "Verzichte an einem Abend auf Nachrichten und hoere stattdessen Musik oder ein Hoerbuch.",
+  "Hilf diese Woche jemandem bei etwas Praktischem ohne Gegenleistung zu erwarten.",
+  "Kaufe oder pfluecke dir diese Woche selbst eine Blume oder kleine Gruenpflanze.",
+  "Mach diese Woche eine kleine Zeichen-, Bastel-, Foto- oder Schreibstunde.",
+  "Geh diese Woche bewusst an einem neuen Ort spazieren und merk dir den Weg.",
+  "Bring diese Woche etwas Kaputtes in Ordnung oder pflege deine Schuhe/Sachen.",
+  "Nimm dir diese Woche 30 Minuten fuer eine echte kleine Belohnung ganz ohne Eile.",
+  "Sammle diese Woche draussen einen schoenen Stein, ein Blatt oder eine Kastanie.",
+  "Mach diese Woche einen fruehen Morgenspaziergang, wenn draussen noch alles ruhig ist.",
+  "Erzaehle jemandem diese Woche von einem schoenen Erlebnis aus deiner Vergangenheit.",
+  "Probiere diese Woche eine neue Sport-, Yoga- oder Atemuebung aus.",
+  "Schenke diese Woche einer Sache oder einem Buch, das du liebst, eine neue Chance.",
+  "Geh diese Woche einmal allein ins Cafe, Eisdiele oder auf eine Bank und geniesse.",
+  "Schreib diese Woche jeden zweiten Tag einen einzigen Gluecks-Moment auf.",
+  "Raeum diese Woche deinen Rucksack, Tasche oder Schreibtisch komplett auf.",
+  "Schliesse die Woche mit einem Dankbarkeits-Spaziergang und einem Laecheln ab.",
+};
+static const int Q_WEEKLY_N = sizeof(Q_WEEKLY) / sizeof(Q_WEEKLY[0]);
+
+static const char *Q_MONTHLY[] PROGMEM = {
+  "Januar-Quest: Mach einen klaren Winterspaziergang und starte eine kleine Wohlfuehl-Gewohnheit.",
+  "Februar-Quest: Schicke 3 lieben Menschen eine handgeschriebene Karte oder echte Nachricht.",
+  "Maerz-Quest: Begruesse den Fruehling mit einem Foto der ersten Blueten und frischer Luft.",
+  "April-Quest: Entdecke bei Wind und Sonne einen ganz neuen Ort in deiner naeheren Region.",
+  "Mai-Quest: Verbringe einen ganzen Nachmittag draussen in der Natur mit Decke und Snack.",
+  "Juni-Quest: Mach eine abendliche Licht- oder Sonnenuntergangs-Tour und geniesse den Sommer.",
+  "Juli-Quest: Goenne dir ein echtes Mini-Abenteuer ans Wasser und ein Foto fuer die Ewigkeit.",
+  "August-Quest: Lade Freunde oder Familie auf ein einfaches Treffen, Picknick oder Eis ein.",
+  "September-Quest: Starte in den Herbst mit einem Waldspaziergang und einem guten neuen Buch.",
+  "Oktober-Quest: Sammle bunte Herbstfarben auf Fotos ein und mach es daheim richtig warm.",
+  "November-Quest: Tu in der grauen Zeit jemandem eine grosse Freude und zuende ein Licht an.",
+  "Dezember-Quest: Blicke dankbar auf deine Erlebnisse zurueck und feiere dich mit Waerme.",
+};
+static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
+
+
 static bool hasValidTime() {
   return time(nullptr) > 1700000000L;
 }
@@ -2605,6 +3077,28 @@ static bool getLocalTm(struct tm &ti) {
   localtime_r(&nowSec, &ti);
   return true;
 }
+static int32_t todayDateKey() {
+  struct tm ti;
+  if (!getLocalTm(ti)) return 0;
+  return (int32_t)(ti.tm_year + 1900) * 10000 + (int32_t)(ti.tm_mon + 1) * 100 + (int32_t)ti.tm_mday;
+}
+static int32_t weekPeriodKey() {
+  if (!hasValidTime()) return 0;
+  time_t nowSec = time(nullptr);
+  struct tm ti;
+  localtime_r(&nowSec, &ti);
+  int wdayMon = (ti.tm_wday + 6) % 7;
+  time_t monSec = nowSec - (time_t)wdayMon * 86400;
+  struct tm mTm;
+  localtime_r(&monSec, &mTm);
+  return (int32_t)(mTm.tm_year + 1900) * 10000 + (int32_t)(mTm.tm_mon + 1) * 100 + (int32_t)mTm.tm_mday;
+}
+static int32_t monthPeriodKey() {
+  struct tm ti;
+  if (!getLocalTm(ti)) return 0;
+  return (int32_t)(ti.tm_year + 1900) * 100 + (int32_t)(ti.tm_mon + 1);
+}
+
 
 // ---------------------------------------------------- Zeichen-Helfer
 // Die Drehung steckt im Canvas (siehe setup), hier wird in Bildkoordinaten gezeichnet.
@@ -2619,12 +3113,56 @@ static inline void touchToLogical(int &x, int &y) {  // Display -> Bild (CST9217
   x = constrain(x, 0, W - 1);
   y = constrain(y, 0, H - 1);
 }
+static Rgb pastelRainbowRgb(uint32_t ms) {
+  float h = fmodf(ms * 0.00018f, 1.0f) * 6.0f;
+  int sect = (int)h % 6;
+  float f = h - (int)h;
+  float q = 1.0f - f;
+  float r = 1.0f, g = 1.0f, b = 1.0f;
+  switch (sect) {
+    case 0: r = 1.0f; g = f;    b = 0.0f; break;
+    case 1: r = q;    g = 1.0f; b = 0.0f; break;
+    case 2: r = 0.0f; g = 1.0f; b = f;    break;
+    case 3: r = 0.0f; g = q;    b = 1.0f; break;
+    case 4: r = f;    g = 0.0f; b = 1.0f; break;
+    default: r = 1.0f; g = 0.0f; b = q;   break;
+  }
+  return {(uint8_t)(115 + r * 140), (uint8_t)(115 + g * 140), (uint8_t)(115 + b * 140)};
+}
+static int questLevel() {
+  int lvl = 1;
+  for (int i = 1; i < LVL_N; i++) {
+    if (qXp >= LVL_XP[i]) lvl = i + 1;
+  }
+  return lvl;
+}
+static bool isAccUnlocked(uint8_t a) {
+  if (a >= ACC_N) return false;
+  return questLevel() >= ACC_REQ_LVL[a];
+}
+static bool isSpecColUnlocked(uint8_t c) {
+  if (c < SPEC_COL_BASE || c >= SPEC_COL_BASE + SPEC_COL_N) return false;
+  return questLevel() >= SPEC_COL_REQ[c - SPEC_COL_BASE];
+}
 static Rgb eyeRgb() {
-  if (colIdx >= PAL_N) {
+  if (colIdx == PAL_N) {
     return {(uint8_t)((customCol >> 16) & 255), (uint8_t)((customCol >> 8) & 255), (uint8_t)(customCol & 255)};
   }
+  if (colIdx == SPEC_COL_BASE && isSpecColUnlocked(colIdx)) {
+    float s = 0.5f + 0.5f * sinf(millis() * 0.0032f);
+    return {255, (uint8_t)(195 + s * 40), (uint8_t)(55 + s * 65)};
+  }
+  if (colIdx == SPEC_COL_BASE + 1 && isSpecColUnlocked(colIdx)) {
+    float s = 0.5f + 0.5f * sinf(millis() * 0.0015f);
+    return {(uint8_t)(50 + s * 115), (uint8_t)(240 - s * 115), (uint8_t)(185 + s * 70)};
+  }
+  if (colIdx == SPEC_COL_BASE + 2 && isSpecColUnlocked(colIdx)) {
+    return pastelRainbowRgb(millis());
+  }
+  if (colIdx >= PAL_N) return PALETTE[0];
   return PALETTE[colIdx];
 }
+
 static uint16_t eyeColor() {
   Rgb c = eyeRgb();
   return gfx->color565(c.r, c.g, c.b);
@@ -2781,6 +3319,366 @@ static void showText(const char *a, const char *b = "") {
   drawCentered(a, 3, 190, COL_WHITE);
   drawCentered(b, 3, 240, eyeColor());
   gfx->flush();
+}
+
+
+// ---------------------------------------------------- Cozy-RPG Quests, Extras & Abzeichen
+static uint8_t nextUnlockedColor(uint8_t curCol) {
+  for (int step = 1; step <= SPEC_COL_BASE + SPEC_COL_N; step++) {
+    uint8_t cand = (curCol + step) % (SPEC_COL_BASE + SPEC_COL_N);
+    if (cand < PAL_N || isSpecColUnlocked(cand)) return cand;
+  }
+  return 0;
+}
+
+static uint8_t nextUnlockedAcc(uint8_t curAcc) {
+  for (int step = 1; step <= ACC_N; step++) {
+    uint8_t cand = (curAcc + step) % ACC_N;
+    if (isAccUnlocked(cand)) return cand;
+  }
+  return 0;
+}
+
+static const char *colLabel() {
+  static const char *PAL_NAMES[PAL_N] = {"Cyan", "Violett", "Gruen", "Orange", "Pink"};
+  if (colIdx < PAL_N) return PAL_NAMES[colIdx];
+  if (colIdx == PAL_N) return "Eigene";
+  int si = colIdx - SPEC_COL_BASE;
+  if (si >= 0 && si < SPEC_COL_N) return SPEC_COL_NAMES[si];
+  return "Cyan";
+}
+
+static void loadQuestState() {
+  qXp = prefs.getUInt("qxp", 0);
+  qDoneD = prefs.getUShort("qdd", 0);
+  qDoneW = prefs.getUShort("qdw", 0);
+  qDoneM = prefs.getUShort("qdm", 0);
+  qStreak = prefs.getUShort("qstr", 0);
+  qBadges = prefs.getUChar("qbdg", 0);
+  qLastD = prefs.getInt("qld", 0);
+  qLastW = prefs.getInt("qlw", 0);
+  qLastM = prefs.getInt("qlm", 0);
+  qOffD = prefs.getUShort("qod", 0) % Q_DAILY_N;
+  qOffW = prefs.getUShort("qow", 0) % Q_WEEKLY_N;
+  qOffM = prefs.getUShort("qom", 0) % Q_MONTHLY_N;
+  accIdx = prefs.getUChar("acc", 0);
+  if (!isAccUnlocked(accIdx)) accIdx = 0;
+}
+
+static void saveQuestState() {
+  prefs.putUInt("qxp", qXp);
+  prefs.putUShort("qdd", qDoneD);
+  prefs.putUShort("qdw", qDoneW);
+  prefs.putUShort("qdm", qDoneM);
+  prefs.putUShort("qstr", qStreak);
+  prefs.putUChar("qbdg", qBadges);
+  prefs.putInt("qld", qLastD);
+  prefs.putInt("qlw", qLastW);
+  prefs.putInt("qlm", qLastM);
+  prefs.putUShort("qod", qOffD);
+  prefs.putUShort("qow", qOffW);
+  prefs.putUShort("qom", qOffM);
+}
+
+static int32_t currentPeriodKey(uint8_t kind) {
+  if (hasValidTime()) {
+    if (kind == 0) return todayDateKey();
+    if (kind == 1) return weekPeriodKey();
+    return monthPeriodKey();
+  }
+  if (kind == 0) return -(int32_t)(qOffD + 1);
+  if (kind == 1) return -(int32_t)(qOffW + 1);
+  return -(int32_t)(qOffM + 1);
+}
+
+static bool isQuestDone(uint8_t kind) {
+  int32_t pk = currentPeriodKey(kind);
+  if (kind == 0) return qLastD == pk;
+  if (kind == 1) return qLastW == pk;
+  return qLastM == pk;
+}
+
+static const char *currentQuestText(uint8_t kind) {
+  if (hasValidTime()) {
+    struct tm ti;
+    getLocalTm(ti);
+    if (kind == 0) return Q_DAILY[ti.tm_yday % Q_DAILY_N];
+    if (kind == 1) {
+      int wIdx = (int)(time(nullptr) / 604800L) % Q_WEEKLY_N;
+      if (wIdx < 0) wIdx += Q_WEEKLY_N;
+      return Q_WEEKLY[wIdx];
+    }
+    return Q_MONTHLY[ti.tm_mon % Q_MONTHLY_N];
+  }
+  if (kind == 0) return Q_DAILY[qOffD % Q_DAILY_N];
+  if (kind == 1) return Q_WEEKLY[qOffW % Q_WEEKLY_N];
+  return Q_MONTHLY[qOffM % Q_MONTHLY_N];
+}
+
+static void completeQuest(uint8_t kind, uint32_t now) {
+  if (kind > 2 || isQuestDone(kind)) return;
+  int oldLvl = questLevel();
+  int gained = (kind == 0) ? 15 : ((kind == 1) ? 45 : 120);
+  int32_t pk = currentPeriodKey(kind);
+
+  if (kind == 0) {
+    if (hasValidTime()) {
+      time_t ySec = time(nullptr) - 86400;
+      struct tm yTm;
+      localtime_r(&ySec, &yTm);
+      int32_t yKey = (int32_t)(yTm.tm_year + 1900) * 10000 + (int32_t)(yTm.tm_mon + 1) * 100 + (int32_t)yTm.tm_mday;
+      qStreak = (qLastD == yKey) ? (qStreak + 1) : 1;
+    } else {
+      qStreak++;
+    }
+    qLastD = pk;
+    qDoneD++;
+  } else if (kind == 1) {
+    qLastW = pk;
+    qDoneW++;
+  } else {
+    qLastM = pk;
+    qDoneM++;
+  }
+
+  qXp += (uint32_t)gained;
+  uint16_t tot = qDoneD + qDoneW + qDoneM;
+  if (tot >= 1) qBadges |= (1 << 0);
+  if (qDoneW >= 1) qBadges |= (1 << 1);
+  if (qDoneM >= 1) qBadges |= (1 << 2);
+  if (tot >= 10) qBadges |= (1 << 3);
+  if (qStreak >= 3) qBadges |= (1 << 4);
+  if (tot >= 30 || questLevel() >= 5) qBadges |= (1 << 5);
+  saveQuestState();
+
+  int newLvl = questLevel();
+  questCelebXp = gained;
+  questCelebLvlUp = (newLvl > oldLvl);
+  questCelebNote[0] = '\0';
+  if (questCelebLvlUp) {
+    if (newLvl == 2) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Krone & Gold!");
+    else if (newLvl == 3) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Herz-Aura!");
+    else if (newLvl == 4) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Polarlicht-Farbe!");
+    else if (newLvl == 5) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Blume-Extra!");
+    else if (newLvl == 6) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Regenbogen-Farbe!");
+    else if (newLvl == 7) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Heiligenschein!");
+    else snprintf(questCelebNote, sizeof(questCelebNote), "NEUES LEVEL %d!", newLvl);
+  }
+  questCelebUntil = now + 3600;
+  updateBleStateChar();
+}
+
+static void drawAccessory(uint32_t now, int ey, int exL, int exR, float es) {
+  (void)ey;
+  (void)exL;
+  (void)es;
+  if (accIdx == 0 || !isAccUnlocked(accIdx)) return;
+  int bob = (int)roundf(3.0f * sinf(now * 0.003f));
+  if (accIdx == 1) {  // Krone
+    int cx = CX + (int)(gx * 0.35f);
+    int by = 104 + bob;
+    uint16_t gold = gfx->color565(255, 205, 50);
+    uint16_t gem = gfx->color565(255, 95, 165);
+    fRect(cx - 38, by - 12, cx + 38, by, gold);
+    fTri(cx - 38, by - 12, cx - 34, by - 36, cx - 12, by - 12, gold);
+    fTri(cx - 18, by - 12, cx, by - 44, cx + 18, by - 12, gold);
+    fTri(cx + 12, by - 12, cx + 34, by - 36, cx + 38, by - 12, gold);
+    fCirc(cx, by - 44, 4, gem);
+    fCirc(cx - 34, by - 36, 3, gfx->color565(80, 225, 255));
+    fCirc(cx + 34, by - 36, 3, gfx->color565(80, 225, 255));
+  } else if (accIdx == 2) {  // Schwebende Herzen
+    uint16_t h1 = gfx->color565(255, 95, 155);
+    uint16_t h2 = gfx->color565(255, 140, 185);
+    int b2 = (int)roundf(4.0f * cosf(now * 0.0035f));
+    fHeart(116, 134 + bob, 11.0f, h1);
+    fHeart(350, 134 - bob, 11.0f, h1);
+    fHeart(168, 86 - b2, 8.5f, h2);
+    fHeart(298, 86 + b2, 8.5f, h2);
+  } else if (accIdx == 3) {  // Blume rechts oben
+    int fx = min(352, exR + 46);
+    int fy = 106 + bob;
+    uint16_t petal = gfx->color565(255, 150, 200);
+    uint16_t leaf = gfx->color565(90, 220, 135);
+    fEll(fx - 18, fy + 16, 12, 6, leaf);
+    for (int i = 0; i < 5; i++) {
+      float a = now * 0.0005f + i * (2.0f * PI / 5.0f);
+      fCirc(fx + (int)(cosf(a) * 15), fy + (int)(sinf(a) * 15), 11, petal);
+    }
+    fCirc(fx, fy, 9, gfx->color565(255, 220, 70));
+  } else if (accIdx == 4) {  // Heiligenschein
+    int hx = CX + (int)(gx * 0.30f);
+    int hy = 84 + bob;
+    uint16_t gold = gfx->color565(255, 220, 75);
+    fEll(hx, hy, 56, 14, gold);
+    fEll(hx, hy, 42, 7, COL_BLACK);
+    fSparkle4(hx - 64, hy, 7, COL_WHITE);
+    fSparkle4(hx + 64, hy + 2, 6, gfx->color565(255, 235, 140));
+  }
+}
+
+static void drawQuestCelebOverlay(uint32_t now) {
+  uint32_t rem = (questCelebUntil > now) ? (questCelebUntil - now) : 0;
+  float t = (3600 - min((uint32_t)3600, rem)) / 1000.0f;
+  static const uint16_t COLS[5] = {0xFFE0, 0xF81F, 0x07FF, 0x07E0, 0xFD20};
+  for (int i = 0; i < 24; i++) {
+    float a = i * 1.37f;
+    int px = CX + (int)(sinf(a * 3.1f + t * 1.4f) * (70 + (i % 6) * 24));
+    int py = 50 + ((int)(i * 31 + t * (95 + (i % 4) * 28)) % 350);
+    int dx = px - CX, dy = py - CY;
+    if (dx * dx + dy * dy < 215 * 215) {
+      fCirc(px, py, 4 + (i % 3), COLS[i % 5]);
+    }
+  }
+  uint16_t gold = gfx->color565(255, 215, 65);
+  fStar(CX, 142, 42.0f + 4.0f * sinf(now * 0.01f), gold);
+  char xpBuf[24];
+  snprintf(xpBuf, sizeof(xpBuf), "+%d XP!", questCelebXp);
+  drawCentered(xpBuf, 4, 204, gold);
+  drawCentered("QUEST GESCHAFFT!", 2, 250, COL_WHITE);
+  if (questCelebLvlUp) {
+    int lvl = questLevel();
+    char lb[28];
+    snprintf(lb, sizeof(lb), "LEVEL UP -> LVL %d!", lvl);
+    drawCentered(lb, 2, 286, gfx->color565(90, 255, 160));
+  }
+  if (questCelebNote[0]) {
+    drawCentered(questCelebNote, 2, 318, gfx->color565(255, 160, 210));
+  }
+  drawCentered("Tippen zum Weitergehen", 1, 386, COL_GREY);
+}
+
+static void drawQuestPage(uint32_t now) {
+  (void)now;
+  uint16_t accent = eyeColor();
+  uint16_t gold = gfx->color565(255, 215, 65);
+  uint16_t green = gfx->color565(65, 225, 140);
+  uint16_t cardBg = gfx->color565(24, 30, 40);
+  uint16_t cardBd = gfx->color565(64, 76, 94);
+  int lvl = questLevel();
+
+  char hdr[32];
+  snprintf(hdr, sizeof(hdr), "LVL %d", lvl);
+  drawCentered(hdr, 2, 30, gold);
+  drawCentered(LVL_TITLES[lvl - 1], 2, 50, COL_WHITE);
+
+  // XP Fortschrittsbalken
+  uint32_t curBase = LVL_XP[lvl - 1];
+  uint32_t nxtBase = (lvl < LVL_N) ? LVL_XP[lvl] : LVL_XP[LVL_N - 1];
+  float prog = (lvl >= LVL_N) ? 1.0f : constrain((float)(qXp - curBase) / (float)max((uint32_t)1, nxtBase - curBase), 0.0f, 1.0f);
+  gfx->fillRoundRect(118, 72, 230, 10, 5, gfx->color565(32, 38, 50));
+  int fillW = max(10, (int)(230 * prog));
+  gfx->fillRoundRect(118, 72, fillW, 10, 5, accent);
+
+  // 4 Tabs: Tag | Woche | Monat | Profil
+  static const char *TABS[4] = {"Tag", "Woche", "Monat", "Profil"};
+  static const int TX[4] = {68, 152, 240, 328};
+  static const int TW[4] = {78, 82, 82, 70};
+  for (int i = 0; i < 4; i++) {
+    bool sel = (questTab == i);
+    drawBtn(TX[i], 94, TW[i], 32, sel ? accent : cardBg, sel ? COL_WHITE : cardBd, TABS[i], 2, sel ? COL_BLACK : COL_WHITE);
+  }
+
+  if (questTab < 3) {
+    const char *catLbl = (questTab == 0) ? "TAEGLICH (+15 XP)" : ((questTab == 1) ? "WOECHENTLICH (+45 XP)" : "MONATLICH (+120 XP)");
+    uint16_t catCol = (questTab == 0) ? accent : ((questTab == 1) ? green : gold);
+    drawCentered(catLbl, 2, 138, catCol);
+
+    drawWrappedAt(currentQuestText(questTab), 2, COL_WHITE, 25, 224, 6);
+
+    bool done = isQuestDone(questTab);
+    if (!done) {
+      drawBtn(113, 316, 240, 56, gfx->color565(22, 125, 75), green, "ERLEDIGT!", 2, COL_WHITE);
+      char xpInfo[28];
+      snprintf(xpInfo, sizeof(xpInfo), "Gesamt: %lu XP", (unsigned long)qXp);
+      drawCentered(xpInfo, 1, 384, COL_GREY);
+    } else {
+      if (hasValidTime()) {
+        drawBtn(113, 316, 240, 56, cardBg, gold, "GESCHAFFT!", 2, gold);
+        drawCentered(questTab == 0 ? "Morgen wartet eine neue!" : "Stark gemacht!", 1, 384, COL_GREY);
+      } else {
+        drawBtn(113, 316, 240, 56, cardBg, accent, "NAECHSTE QUEST", 2, COL_WHITE);
+        drawCentered("Offline-Modus: Tippen fuer neue", 1, 384, COL_GREY);
+      }
+    }
+  } else {
+    char st[36];
+    uint16_t tot = qDoneD + qDoneW + qDoneM;
+    snprintf(st, sizeof(st), "Erledigt: %u | Serie: %uT", tot, qStreak);
+    drawCentered(st, 2, 140, COL_WHITE);
+
+    static const int BX[3] = {123, 233, 343};
+    static const int BY[2] = {184, 238};
+    static const uint16_t BCOL[BADGE_N] = {0x07FF, 0x07E0, 0xFFE0, 0xFD20, 0xF81F, 0xFB2C};
+    for (int i = 0; i < BADGE_N; i++) {
+      int cx = BX[i % 3], cy = BY[i / 3];
+      bool hasB = (qBadges & (1 << i)) != 0;
+      uint16_t c = hasB ? BCOL[i] : gfx->color565(55, 62, 74);
+      if (hasB) {
+        fCirc(cx, cy, 15, c);
+        if (i == 0 || i == 3) fStar(cx, cy, 8.0f, COL_BLACK);
+        else if (i == 5) fHeart(cx, cy + 1, 6.0f, COL_BLACK);
+        else fCirc(cx, cy, 5, COL_BLACK);
+      } else {
+        gfx->drawCircle(cx, cy, 15, c);
+      }
+      int tw = strlen(BADGE_NAMES[i]) * 6;
+      gfx->setTextSize(1);
+      gfx->setTextColor(hasB ? COL_WHITE : COL_GREY);
+      gfx->setCursor(cx - tw / 2, cy + 18);
+      gfx->print(BADGE_NAMES[i]);
+    }
+
+    drawBtn(73, 282, 156, 54, cardBg, isAccUnlocked(1) ? gold : cardBd, ACC_NAMES[accIdx], 2, COL_WHITE);
+    drawBtn(237, 282, 156, 54, cardBg, accent, colLabel(), 2, COL_WHITE);
+    gfx->setTextSize(1);
+    gfx->setTextColor(COL_GREY);
+    gfx->setCursor(136, 286);
+    gfx->print("EXTRA");
+    gfx->setCursor(300, 286);
+    gfx->print("FARBE");
+
+    const char *nxtHint = "Alle Extras freigeschaltet!";
+    if (lvl < 2) nxtHint = "Lvl 2: Krone & Gold-Farbe";
+    else if (lvl < 3) nxtHint = "Lvl 3: Schwebende Herzen";
+    else if (lvl < 4) nxtHint = "Lvl 4: Polarlicht-Farbe";
+    else if (lvl < 5) nxtHint = "Lvl 5: Blumen-Extra";
+    else if (lvl < 6) nxtHint = "Lvl 6: Regenbogen-Farbe";
+    else if (lvl < 7) nxtHint = "Lvl 7: Heiligenschein";
+    drawCentered(nxtHint, 1, 354, accent);
+  }
+  drawCentered("Wischen = Seite | Hoch/Runter = Menue", 1, 404, COL_GREY);
+}
+
+static void handleQuestTap(int x, int y, uint32_t now) {
+  static const int TX[4] = {68, 152, 240, 328};
+  static const int TW[4] = {78, 82, 82, 70};
+  for (int i = 0; i < 4; i++) {
+    if (hitRect(x, y, TX[i], 88, TW[i], 44)) {
+      questTab = i;
+      return;
+    }
+  }
+  if (questTab < 3) {
+    if (hitRect(x, y, 105, 310, 256, 70)) {
+      if (!isQuestDone(questTab)) {
+        completeQuest(questTab, now);
+      } else if (!hasValidTime()) {
+        if (questTab == 0) { qOffD = (qOffD + 1) % Q_DAILY_N; prefs.putUShort("qod", qOffD); }
+        else if (questTab == 1) { qOffW = (qOffW + 1) % Q_WEEKLY_N; prefs.putUShort("qow", qOffW); }
+        else { qOffM = (qOffM + 1) % Q_MONTHLY_N; prefs.putUShort("qom", qOffM); }
+      }
+    }
+  } else {
+    if (hitRect(x, y, 73, 282, 156, 54)) {
+      accIdx = nextUnlockedAcc(accIdx);
+      prefs.putUChar("acc", accIdx);
+      updateBleStateChar();
+    } else if (hitRect(x, y, 237, 282, 156, 54)) {
+      colIdx = nextUnlockedColor(colIdx);
+      prefs.putUChar("col", colIdx);
+      updateBleStateChar();
+    }
+  }
 }
 
 // ---------------------------------------------------- Augen
@@ -3255,6 +4153,7 @@ static void drawEyesPage(uint32_t now) {
     }
   }
   if (mouthOn) drawMouthFor(CX + (int)(gx * 0.60f), MOUTH_Y + (int)(gy * 0.40f), eyeColor());
+  drawAccessory(now, ey, exL, exR, es);
 }
 
 static void clearDayEvents(bool savePrefs = true) {
@@ -3438,12 +4337,6 @@ static const char *pickQuote() {
   if (tone_ == 0) return SARK[day % NS];
   if (tone_ == 1) return LIEB[day % NL];
   return (day % 2 == 0) ? SARK[(day / 2) % NS] : LIEB[(day / 2) % NL];
-}
-
-static int32_t todayDateKey() {
-  struct tm ti;
-  if (!getLocalTm(ti)) return 0;
-  return (int32_t)(ti.tm_year + 1900) * 10000 + (int32_t)(ti.tm_mon + 1) * 100 + (int32_t)ti.tm_mday;
 }
 
 static void triggerDailyQuote(bool force = false) {
@@ -4036,15 +4929,19 @@ static void updateBleStateChar() {
   if (!bleInited || !bleStateChar) return;
   char ccBuf[10];
   snprintf(ccBuf, sizeof(ccBuf), "#%06lx", (unsigned long)(customCol & 0xFFFFFF));
-  String j = "{\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) +
+  String j = "{\"dev\":\"deskbuddy\",\"shape\":" + String(eyeShape) + ",\"mouth\":" + String(mouthSel) +
              ",\"col\":" + String(colIdx) + ",\"ccol\":\"" + String(ccBuf) +
              "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) +
              ",\"bt\":" + String(btEnabled ? 1 : 0) + ",\"time\":" + String(hasValidTime() ? 1 : 0) +
              ",\"emo\":" + String(emotionsOn ? 1 : 0) + ",\"mon\":" + String(mouthOn ? 1 : 0) +
              ",\"pup\":" + String(pupilOn ? 1 : 0) + ",\"mood\":" + String(moodIdx) +
              ",\"mcount\":" + String(totalMoodCount()) + ",\"cslots\":" + String(activeCustomSlots()) +
-             ",\"qhr\":" + String(dailyQuoteHour) +
-             ",\"dnd\":" + String(dndMode) + "}";
+             ",\"qhr\":" + String(dailyQuoteHour) + ",\"dnd\":" + String(dndMode) +
+             ",\"xp\":" + String(qXp) + ",\"lvl\":" + String(questLevel()) +
+             ",\"qd\":" + String(isQuestDone(0) ? 1 : 0) + ",\"qw\":" + String(isQuestDone(1) ? 1 : 0) +
+             ",\"qm\":" + String(isQuestDone(2) ? 1 : 0) + ",\"qtot\":" + String(qDoneD + qDoneW + qDoneM) +
+             ",\"qstr\":" + String(qStreak) + ",\"qbdg\":" + String(qBadges) +
+             ",\"acc\":" + String(accIdx) + "}";
   bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
   if (bleConnected && btEnabled) bleStateChar->notify();
 }
@@ -4113,6 +5010,7 @@ class CmdCharCallbacks : public BLECharacteristicCallbacks {
 static void initBLE() {
   if (bleInited) return;
   BLEDevice::init("DeskBuddy");
+  BLEDevice::setMTU(517);
 #if defined(CONFIG_BLUEDROID_ENABLED)
   BLESecurity *sec = new BLESecurity();
   sec->setAuthenticationMode(ESP_LE_AUTH_BOND);
@@ -4213,8 +5111,9 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     mouthSel = constrain(v.toInt(), 0, MOUTH_N - 1);
     prefs.putUChar("mouth", mouthSel);
   } else if (k == "col") {
-    colIdx = constrain(v.toInt(), 0, PAL_N - 1);
-    prefs.putUChar("col", colIdx);
+    int ci = v.toInt();
+    if (ci >= 0 && ci < PAL_N) { colIdx = (uint8_t)ci; prefs.putUChar("col", colIdx); }
+    else if (ci >= SPEC_COL_BASE && isSpecColUnlocked((uint8_t)ci)) { colIdx = (uint8_t)ci; prefs.putUChar("col", colIdx); }
   } else if (k == "color") {
     if (v.length() >= 7 && v[0] == '#') {
       customCol = strtoul(v.c_str() + 1, nullptr, 16) & 0xFFFFFF;
@@ -4324,6 +5223,18 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     prefs.putUChar("qhr", dailyQuoteHour);
   } else if (k == "qtest") {
     triggerDailyQuote(true);
+  } else if (k == "goeyes") {
+    page = P_EYES; prevMainPage = P_EYES; setPage = 0;
+  } else if (k == "goquest") {
+    page = P_QUEST; prevMainPage = P_QUEST; setPage = 0;
+  } else if (k == "qtab") {
+    questTab = constrain((int)v.toInt(), 0, 3);
+    page = P_QUEST; prevMainPage = P_QUEST; setPage = 0;
+  } else if (k == "qdone") {
+    completeQuest(constrain((int)v.toInt(), 0, 2), now);
+  } else if (k == "acc") {
+    uint8_t a = (uint8_t)v.toInt();
+    if (isAccUnlocked(a)) { accIdx = a; prefs.putUChar("acc", accIdx); }
   } else if (k == "time") {
     setTimeFromString(v, now);
   }
@@ -4463,7 +5374,7 @@ static void drawSettingsPage(uint32_t now) {
     drawTwoLineBtn(239, 170, 164, 60, cardBg, mouthOn ? greenBd : cardBd, "MUND", mouthOn ? "An" : "Aus");
 
     drawTwoLineBtn(63, 244, 164, 60, cardBg, pupilOn ? greenBd : cardBd, "PUPILLE", pupilOn ? "An" : "Aus");
-    drawTwoLineBtn(239, 244, 164, 60, cardBg, emotionsOn ? greenBd : cardBd, "EMOTIONEN", emotionsOn ? "An" : "Aus");
+    drawTwoLineBtn(239, 244, 164, 60, cardBg, accIdx ? accent : cardBd, "EXTRA", ACC_NAMES[accIdx]);
 
     drawBtn(123, 322, 220, 50, cardBg, accent, "< Zurueck (1/2)", 2, COL_WHITE);
     drawCentered("v Seite 1 | ^ Zurueck", 1, 388, COL_GREY);
@@ -4503,7 +5414,7 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
       prefs.putUChar("shape", eyeShape);
       updateBleStateChar();
     } else if (hitRect(x, y, 239, 96, 164, 60)) {
-      colIdx = (colIdx + 1) % PAL_N;
+      colIdx = nextUnlockedColor(colIdx);
       prefs.putUChar("col", colIdx);
       updateBleStateChar();
     } else if (hitRect(x, y, 63, 170, 164, 60)) {
@@ -4519,9 +5430,8 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
       prefs.putBool("pup", pupilOn);
       updateBleStateChar();
     } else if (hitRect(x, y, 239, 244, 164, 60)) {
-      emotionsOn = !emotionsOn;
-      prefs.putBool("emo", emotionsOn);
-      if (!emotionsOn) { cur = nxt = E_NEUTRAL; joyUntil = 0; swapPending = false; }
+      accIdx = nextUnlockedAcc(accIdx);
+      prefs.putUChar("acc", accIdx);
       updateBleStateChar();
     } else if (hitRect(x, y, 123, 322, 220, 50)) {
       setPage = 0;
@@ -4566,6 +5476,11 @@ static void handleTouch(uint32_t now) {
     int moved = abs(mx - sx) + abs(my - sy);
     int dxl = lxLog - sxL, dyl = lyLog - syL;
     int ax = abs(dxl), ay = abs(dyl);
+
+    if ((int32_t)(questCelebUntil - now) > 0) {
+      questCelebUntil = 0;
+      return;
+    }
 
     if (notif.active) {  // Smartwatch-Popup: Antippen oder Wischen schliesst sofort
       notif.active = false;
@@ -4631,6 +5546,8 @@ static void handleTouch(uint32_t now) {
         }
         updateBleStateChar();
       }
+    } else if (page == P_QUEST) {
+      if (dur < 450 && moved < 35) handleQuestTap(lxLog, lyLog, now);
     } else if (page == P_SETTINGS) {
       if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
     } else if (dur < 250 && moved < 30) {  // kurzes Antippen
@@ -4666,7 +5583,7 @@ static void handleButton(uint32_t now) {
       delay(100);
       ESP.restart();
     } else if (d > 900) {  // mittel: Farbe
-      colIdx = (colIdx + 1) % PAL_N;
+      colIdx = nextUnlockedColor(colIdx);
       prefs.putUChar("col", colIdx);
       updateBleStateChar();
     } else if (d > 30) {  // kurz: Augenform
@@ -4686,8 +5603,9 @@ void setup() {
   pinMode(BOOT_PIN, INPUT_PULLUP);
   prefs.begin("buddy", false);
   rotK = prefs.getUChar("rot", 1) & 3;
+  loadQuestState();
   colIdx = prefs.getUChar("col", 0);
-  if (colIdx > PAL_N) colIdx = 0;
+  if (colIdx > PAL_N && !isSpecColUnlocked(colIdx)) colIdx = 0;
   customCol = prefs.getUInt("ccol", 0x33CCFF);
   eyeShape = prefs.getUChar("shape", 0) % SHAPE_N;
   mouthSel = prefs.getUChar("mouth", 0) % MOUTH_N;
@@ -4738,7 +5656,9 @@ void loop() {
   gfx->fillScreen(COL_BLACK);
   if (notif.active) drawNotifOverlay(now);
   else if (dailyQuoteActive) drawDailyQuoteOverlay();
+  else if ((int32_t)(questCelebUntil - now) > 0) drawQuestCelebOverlay(now);
   else if (page == P_MOOD) drawMoodPage(now);
+  else if (page == P_QUEST) drawQuestPage(now);
   else if (page == P_CLOCK) drawClockPage();
   else if (page == P_QUOTE) drawQuotePage();
   else if (page == P_SETTINGS) drawSettingsPage(now);
