@@ -1,19 +1,16 @@
 // ===================================================================
-//  Deskbuddy - Firmware Stufe 4: Stabiles BLE, Emotionen/Mund/Pupille-Optionen,
-//  Naechster Termin & Seitwaertsblick
+//  Deskbuddy - Firmware Stufe 5: Moods (16 Flork-Memes) & Rot/Gruen-Status
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
 //  Pins laut Waveshare Hardware Reference.
 //
 //  Bedienung am Buddy
 //   Streicheln (Augen-Seite)                  = Freude (wenn Emotionen An)
 //   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
+//   Wischen nach links (von Augen)            = Moods (Tippen = naechstes Meme)
+//   Hoch-/Runter-Wischen auf Moods            = Rot/Gruen-Status (Bitte nicht stoeren / Ansprechen)
 //   Kurzes Antippen (Spruch-Seite)            = naechster Spruch
-//   Wischen                                   = Seite wechseln (Augen, Uhr, Spruch, Einstellungen)
-//   Einstellungen-Seite                       = Bluetooth, Emotionen, Mund, Pupille, Aussehen
-//   Kalender-Push & Zeit-Sync (BLE Android)   = Smartwatch-Termin-Popup + Naechster Termin
-//   BOOT-Taste kurz                           = naechste Augenform
-//   BOOT-Taste 1 bis 3 Sekunden halten        = naechste Farbe
-//   BOOT-Taste laenger als 3 Sekunden halten  = Anzeige um 90 Grad drehen (Neustart)
+//   Wischen                                   = Seite wechseln (Augen, Moods, Uhr, Spruch, Einstellungen)
+//   BOOT-Taste kurz / mittel / lang           = Augenform / Farbe / Drehung (90 Grad)
 // ===================================================================
 #include <Arduino_GFX_Library.h>
 #include <Preferences.h>
@@ -83,9 +80,10 @@ enum Expr {
   E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE,
   E_COUNT
 };
-enum Page { P_EYES, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
+enum Page { P_EYES, P_MOOD, P_CLOCK, P_QUOTE, P_SETTINGS, P_COUNT };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
+static const int MOOD_N = 16;   // 16 Flork-Stimmungen
 static const char *SHAPE_NAMES[SHAPE_N] = {"Oval", "Kreis", "Kapsel", "Katze"};
 static const char *MOUTH_LABELS[MOUTH_N] = {"Katze", "Fledermaus", "Laecheln", "Grinsen", "Zunge", "Staunen", "Flach"};
 static const char *TONE_LABELS[3] = {"Sarkast.", "Lieb", "Gemischt"};
@@ -101,7 +99,7 @@ Preferences prefs;
 static uint8_t rotK = 1;        // Drehung 0..3 (je 90 Grad), 1 = USB-C unten im Buddy
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 2;  // tone_: 0 sarkastisch, 1 lieb, 2 gemischt
 static uint32_t customCol = 0x33CCFF;
-static uint8_t page = P_EYES, setPage = 0;
+static uint8_t page = P_EYES, setPage = 0, moodIdx = 0, moodSub = 0, dndMode = 0;
 static int quoteShift = 0;
 static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
 static bool blinking = false, swapPending = false, keepSide = false, touchOk = false, touching = false;
@@ -376,21 +374,22 @@ static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
   int dxMax = sc(18, scale), dyMax = sc(12, scale);
   int px = ex + constrain((int)(gx * 0.36f), -dxMax, dxMax);
   int py = ey + constrain((int)(gy * 0.28f), -dyMax, dyMax);
-  uint16_t light = eyeColorLight();
 
   switch (eyeShape) {
     case 1:  // Kreis (gross & niedlich)
       fCirc(ex, ey, sc(55, scale), c);
-      fEll(ex, ey + sc(24, scale), sc(32, scale), sc(15, scale), light);
-      if (pupilOn) fCirc(px, py, sc(28, scale), COL_BLACK);
+      if (pupilOn) {
+        fEll(ex, ey + sc(24, scale), sc(32, scale), sc(15, scale), eyeColorLight());
+        fCirc(px, py, sc(28, scale), COL_BLACK);
+      }
       break;
     case 2: {  // Kapsel
       int rx = sc(46, scale), ry = sc(62, scale);
       fRect(ex - rx, ey - ry + rx, ex + rx, ey + ry - rx, c);
       fCirc(ex, ey - ry + rx, rx, c);
       fCirc(ex, ey + ry - rx, rx, c);
-      fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), light);
       if (pupilOn) {
+        fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), eyeColorLight());
         int prx = sc(22, scale), pry = sc(32, scale);
         fRect(px - prx, py - pry + prx, px + prx, py + pry - prx, COL_BLACK);
         fCirc(px, py - pry + prx, prx, COL_BLACK);
@@ -400,19 +399,21 @@ static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
     }
     case 3:  // Katze mit glitzerndem Schlitz
       fEll(ex, ey, sc(48, scale), sc(60, scale), c);
-      fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), light);
-      if (pupilOn) fEll(px, py, sc(10, scale), sc(46, scale), COL_BLACK);
+      if (pupilOn) {
+        fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), eyeColorLight());
+        fEll(px, py, sc(10, scale), sc(46, scale), COL_BLACK);
+      }
       break;
     default:  // Oval (suesses Comic-Auge)
       fEll(ex, ey, sc(48, scale), sc(60, scale), c);
-      fEll(ex, ey + sc(26, scale), sc(30, scale), sc(16, scale), light);
-      if (pupilOn) fEll(px, py, sc(23, scale), sc(31, scale), COL_BLACK);
+      if (pupilOn) {
+        fEll(ex, ey + sc(26, scale), sc(30, scale), sc(16, scale), eyeColorLight());
+        fEll(px, py, sc(23, scale), sc(31, scale), COL_BLACK);
+      }
   }
   if (pupilOn) {
     fCirc(px - sc(12, scale), py - sc(18, scale), sc(13, scale), COL_WHITE);
     fCirc(px + sc(13, scale), py + sc(15, scale), sc(5, scale), COL_WHITE);
-  } else {
-    fCirc(ex - sc(16, scale), ey - sc(22, scale), sc(9, scale), COL_WHITE);
   }
 }
 
@@ -467,8 +468,6 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
         fCirc(px, py, sc(13, es), COL_BLACK);
         fCirc(px - sc(8, es), py - sc(10, es), sc(8, es), COL_WHITE);
         fCirc(px + sc(8, es), py + sc(8, es), sc(4, es), COL_WHITE);
-      } else {
-        fCirc(ex - sc(16, es), ey - sc(24, es), sc(9, es), COL_WHITE);
       }
       fArc(ex, ey - sc(76, es), sc(34, es), sc(14, es), 1.15f * PI, 1.85f * PI, sc(8, es), c);
       break;
@@ -504,7 +503,7 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
       int outer = ex + side * rx, inner = ex - side * rx;
       fTri(outer, ey - sc(6, es), inner, ey - ry, outer, ey - ry, COL_BLACK);
-      fCirc(ex - side * sc(8, es), ey + sc(28, es), sc(7, es), COL_WHITE);
+      if (pupilOn) fCirc(ex - side * sc(8, es), ey + sc(28, es), sc(7, es), COL_WHITE);
       fLine(outer, ey - sc(44, es), inner, ey - sc(72, es), sc(9, es), c);
       int ty2 = ey + sc(EYE_RY - 10, es) + (int)((now / 25) % 60);
       fEll(ex + side * sc(30, es), ty2, sc(8, es), sc(12, es), gfx->color565(90, 170, 255));
@@ -879,6 +878,414 @@ static void drawQuotePage() {
   drawWrapped(pickQuote(), 3, COL_WHITE, 15);
 }
 
+// ---------------------------------------------------- Moods / Flork-Memes & Rot/Gruen-Status
+static void drawComicAccents(int lx, int rx, int y) {
+  fLine(lx, y - 8, lx - 14, y - 16, 4, COL_BLACK);
+  fLine(lx, y + 6, lx - 16, y + 8, 4, COL_BLACK);
+  fLine(rx, y - 8, rx + 14, y - 16, 4, COL_BLACK);
+  fLine(rx, y + 6, rx + 16, y + 8, 4, COL_BLACK);
+}
+
+static void drawMoodFrame(const char *t1, const char *t2 = "") {
+  fCirc(CX, CY, 224, COL_WHITE);
+  if (t2[0] != '\0') {
+    drawCentered(t1, 3, 52, COL_BLACK);
+    drawCentered(t2, 3, 84, COL_BLACK);
+  } else {
+    int len = strlen(t1);
+    int sz = (len > 11) ? 2 : 3;
+    int y = (sz == 3) ? 62 : 66;
+    drawCentered(t1, sz, y, COL_BLACK);
+    int hw = (len * 6 * sz) / 2;
+    drawComicAccents(CX - hw - 14, CX + hw + 14, y + sz * 4);
+  }
+}
+
+static void finishMoodRing(uint16_t ringCol) {
+  char foot[24];
+  snprintf(foot, sizeof(foot), "%d/%d  v Status", moodIdx + 1, MOOD_N);
+  drawCentered(foot, 1, 408, gfx->color565(120, 128, 140));
+  for (int r = 217; r <= 231; r++) gfx->drawCircle(CX, CY, r, ringCol);
+  gfx->drawCircle(CX, CY, 232, COL_BLACK);
+  gfx->drawCircle(CX, CY, 233, COL_BLACK);
+}
+
+static void florkBust(int cx, int headY, int headRx, int headRy, int botW) {
+  fEll(cx, headY, headRx, headRy, COL_BLACK);
+  fTri(cx - headRx, headY, cx + headRx, headY, cx + botW, 455, COL_BLACK);
+  fTri(cx - headRx, headY, cx - botW, 455, cx + botW, 455, COL_BLACK);
+
+  int inRx = headRx - 6, inRy = headRy - 6, inBot = botW - 6;
+  fEll(cx, headY, inRx, inRy, COL_WHITE);
+  fTri(cx - inRx, headY, cx + inRx, headY, cx + inBot, 455, COL_WHITE);
+  fTri(cx - inRx, headY, cx - inBot, 455, cx + inBot, 455, COL_WHITE);
+}
+
+static void florkFull(int cx, int bodyY) {
+  // Hueftbeine unten
+  fLine(cx - 24, bodyY + 56, cx - 28, bodyY + 96, 16, COL_BLACK);
+  fLine(cx + 24, bodyY + 56, cx + 28, bodyY + 96, 16, COL_BLACK);
+  fLine(cx - 24, bodyY + 56, cx - 28, bodyY + 96, 6, COL_WHITE);
+  fLine(cx + 24, bodyY + 56, cx + 28, bodyY + 96, 6, COL_WHITE);
+  // Koerper
+  fEll(cx, bodyY, 64, 74, COL_BLACK);
+  fEll(cx, bodyY, 58, 68, COL_WHITE);
+}
+
+static void florkEyes(int lx, int ly, int rx, int ry) {
+  fCirc(lx, ly, 5, COL_BLACK);
+  fCirc(rx, ry, 5, COL_BLACK);
+}
+
+static void drawDndStatus(uint32_t now) {
+  if (dndMode == 0) {
+    uint16_t bg = gfx->color565(185, 22, 32);
+    uint16_t rim = gfx->color565(255, 110, 120);
+    fCirc(CX, CY, 231, bg);
+    for (int r = 221; r <= 226; r++) gfx->drawCircle(CX, CY, r, rim);
+    // Verbotsschild-Icon
+    for (int r = 38; r <= 43; r++) gfx->drawCircle(CX, 116, r, COL_WHITE);
+    fRect(CX - 24, 111, CX + 24, 121, COL_WHITE);
+    drawCentered("BITTE NICHT", 4, 192, COL_WHITE);
+    drawCentered("STOEREN!", 4, 240, COL_WHITE);
+    drawCentered("Fokus / Beschaeftigt", 2, 304, gfx->color565(255, 210, 215));
+  } else {
+    uint16_t bg = gfx->color565(18, 145, 72);
+    uint16_t rim = gfx->color565(115, 250, 165);
+    fCirc(CX, CY, 231, bg);
+    for (int r = 221; r <= 226; r++) gfx->drawCircle(CX, CY, r, rim);
+    // Haekchen-Kreis-Icon
+    for (int r = 38; r <= 43; r++) gfx->drawCircle(CX, 114, r, COL_WHITE);
+    fLine(CX - 18, 114, CX - 4, 128, 7, COL_WHITE);
+    fLine(CX - 4, 128, CX + 20, 100, 7, COL_WHITE);
+    drawCentered("DU KANNST", 3, 184, COL_WHITE);
+    drawCentered("MICH GERNE", 3, 222, COL_WHITE);
+    drawCentered("ANSPRECHEN!", 3, 260, COL_WHITE);
+    drawCentered("Bin frei / Offen", 2, 314, gfx->color565(210, 255, 225));
+  }
+  drawCentered("Tippen = Wechseln", 1, 368, COL_WHITE);
+  drawCentered("^ Wischen = Moods", 1, 388, COL_WHITE);
+}
+
+static void drawMoodPage(uint32_t now) {
+  if (moodSub == 1) {
+    drawDndStatus(now);
+    return;
+  }
+
+  uint16_t ringCol = gfx->color565(110, 200, 255);
+  uint16_t pinkCheek = gfx->color565(255, 140, 175);
+  uint16_t tearCol = gfx->color565(90, 200, 255);
+
+  switch (moodIdx) {
+    case 0: {  // Mir geht's gut (Traenen + Daumen hoch)
+      ringCol = gfx->color565(245, 130, 185);
+      drawMoodFrame("Mir geht's gut");
+      florkBust(CX, 215, 58, 52, 76);
+      florkEyes(CX - 22, 198, CX + 14, 194);
+      fEll(CX - 34, 212, 9, 6, tearCol);
+      fEll(CX + 26, 208, 9, 6, tearCol);
+      fArc(CX - 4, 206, 16, 8, 0.1f * PI, 0.9f * PI, 4, COL_BLACK);
+      // Zwei Daumen hoch
+      for (int s = -1; s <= 1; s += 2) {
+        int hx = CX + s * 78, hy = 302;
+        fLine(CX + s * 54, 336, hx, hy, 5, COL_BLACK);
+        fCirc(hx, hy, 10, COL_BLACK);
+        fCirc(hx, hy, 6, COL_WHITE);
+        fLine(hx, hy - 4, hx, hy - 18, 6, COL_BLACK);
+        fLine(hx, hy - 4, hx, hy - 16, 2, COL_WHITE);
+        fLine(hx + s * 16, hy - 14, hx + s * 26, hy - 22, 3, COL_BLACK);
+        fLine(hx + s * 18, hy, hx + s * 30, hy - 2, 3, COL_BLACK);
+      }
+      break;
+    }
+    case 1: {  // Moin (Finger-Guns)
+      ringCol = gfx->color565(120, 195, 245);
+      drawMoodFrame("Moin");
+      florkBust(CX, 206, 62, 54, 82);
+      florkEyes(CX - 14, 194, CX + 28, 190);
+      fArc(CX + 8, 198, 22, 10, 0.1f * PI, 0.85f * PI, 4, COL_BLACK);
+      // Finger-Guns links & rechts
+      for (int s = -1; s <= 1; s += 2) {
+        int gx0 = CX + s * 56, hx = CX + s * 102, hy = 278;
+        fLine(gx0, 326, hx, hy, 5, COL_BLACK);
+        fLine(hx, hy, hx + s * 22, hy, 6, COL_BLACK);
+        fLine(hx, hy, hx - s * 4, hy - 16, 5, COL_BLACK);
+        fCirc(hx, hy + 4, 7, COL_BLACK);
+        fCirc(hx, hy + 4, 3, COL_WHITE);
+      }
+      break;
+    }
+    case 2: {  // Brauche Kaffee
+      ringCol = gfx->color565(250, 195, 90);
+      drawMoodFrame("Brauche Kaffee");
+      florkBust(CX, 208, 60, 52, 78);
+      // Schlaefrige Halb-Augen
+      fLine(CX - 28, 192, CX - 8, 192, 5, COL_BLACK);
+      fLine(CX + 12, 192, CX + 32, 192, 5, COL_BLACK);
+      fCirc(CX - 18, 196, 4, COL_BLACK);
+      fCirc(CX + 22, 196, 4, COL_BLACK);
+      fLine(CX - 10, 212, CX + 14, 210, 4, COL_BLACK);
+      // Kaffeetasse + animierter Dampf
+      fLine(CX - 62, 304, CX - 26, 294, 5, COL_BLACK);
+      fLine(CX + 62, 304, CX + 26, 294, 5, COL_BLACK);
+      fRect(CX - 26, 272, CX + 26, 328, COL_BLACK);
+      fRect(CX - 21, 277, CX + 21, 323, COL_WHITE);
+      for (int r = 10; r <= 14; r++) gfx->drawCircle(CX + 26, 300, r, COL_BLACK);
+      int st = (int)(4.0f * sinf(now / 180.0f));
+      fLine(CX - 8 + st, 262, CX - 12 - st, 244, 4, COL_BLACK);
+      fLine(CX + 8 - st, 262, CX + 12 + st, 244, 4, COL_BLACK);
+      break;
+    }
+    case 3: {  // Brauche Urlaub (Schreien + Arme hoch)
+      ringCol = gfx->color565(180, 145, 245);
+      drawMoodFrame("Brauche Urlaub");
+      florkBust(CX, 224, 58, 52, 74);
+      florkEyes(CX - 20, 204, CX + 16, 204);
+      fEll(CX - 2, 238, 22, 26, COL_BLACK);  // riesiger offener Mund
+      // Arme hochgeworfen + Schockstriche
+      fLine(CX - 54, 292, CX - 98, 232, 5, COL_BLACK);
+      fLine(CX - 98, 232, CX - 110, 220, 4, COL_BLACK);
+      fLine(CX - 98, 232, CX - 92, 216, 4, COL_BLACK);
+      fLine(CX + 54, 292, CX + 98, 232, 5, COL_BLACK);
+      fLine(CX + 98, 232, CX + 110, 220, 4, COL_BLACK);
+      fLine(CX + 98, 232, CX + 92, 216, 4, COL_BLACK);
+      drawComicAccents(CX - 76, CX + 76, 174);
+      break;
+    }
+    case 4: {  // F*ck You
+      ringCol = gfx->color565(140, 225, 145);
+      drawMoodFrame("F*ck You");
+      florkBust(CX, 212, 60, 52, 78);
+      fLine(CX - 26, 194, CX - 8, 196, 4, COL_BLACK);
+      fLine(CX + 12, 194, CX + 30, 192, 4, COL_BLACK);
+      fCirc(CX - 17, 199, 4, COL_BLACK);
+      fCirc(CX + 21, 197, 4, COL_BLACK);
+      fLine(CX - 14, 214, CX + 14, 210, 4, COL_BLACK);
+      for (int s = -1; s <= 1; s += 2) {
+        int fx = CX + s * 64, fy = 294;
+        fLine(CX + s * 46, 336, fx, fy + 10, 5, COL_BLACK);
+        fCirc(fx, fy + 6, 11, COL_BLACK);
+        fCirc(fx, fy + 6, 6, COL_WHITE);
+        fLine(fx, fy, fx, fy - 24, 8, COL_BLACK);
+        fLine(fx, fy - 2, fx, fy - 22, 3, COL_WHITE);
+        fLine(fx + s * 18, fy - 12, fx + s * 26, fy - 22, 3, COL_BLACK);
+      }
+      break;
+    }
+    case 5: {  // Wochenende! (Sonnenbrille + Konfetti)
+      ringCol = gfx->color565(250, 120, 185);
+      drawMoodFrame("Wochenende!");
+      // Bunte Konfetti-Teile
+      uint16_t kCol[4] = {
+        gfx->color565(255, 90, 140), gfx->color565(70, 180, 255),
+        gfx->color565(255, 195, 50), gfx->color565(90, 210, 130)
+      };
+      int drift = (int)(5.0f * sinf(now / 220.0f));
+      for (int i = 0; i < 10; i++) {
+        int kx = 92 + (i * 29) % 282;
+        int ky = 128 + ((i * 53) % 140) + ((i % 2) ? drift : -drift);
+        fCirc(kx, ky, 5, kCol[i % 4]);
+      }
+      florkFull(CX, 272);
+      // Arme hoch (Peace-Party)
+      fLine(CX - 54, 256, CX - 96, 206, 5, COL_BLACK);
+      fLine(CX + 54, 256, CX + 96, 206, 5, COL_BLACK);
+      // Coole schwarze Sonnenbrille
+      fRect(CX - 40, 224, CX - 6, 246, COL_BLACK);
+      fRect(CX + 6, 224, CX + 40, 246, COL_BLACK);
+      fLine(CX - 8, 232, CX + 8, 232, 5, COL_BLACK);
+      fLine(CX - 34, 230, CX - 26, 238, 2, COL_WHITE);
+      fLine(CX + 12, 230, CX + 20, 238, 2, COL_WHITE);
+      fArc(CX, 252, 16, 9, 0.1f * PI, 0.9f * PI, 4, COL_BLACK);
+      break;
+    }
+    case 6: {  // Wann Feierabend? (Schild hochhalten)
+      ringCol = gfx->color565(250, 210, 95);
+      fCirc(CX, CY, 224, COL_WHITE);
+      // Schild oben
+      fRect(108, 86, 358, 178, COL_BLACK);
+      fRect(114, 92, 352, 172, COL_WHITE);
+      drawCentered("Wann", 3, 100, COL_BLACK);
+      drawCentered("Feierabend?", 3, 134, COL_BLACK);
+      drawComicAccents(88, 378, 132);
+      // Arme halten das Schild
+      fLine(162, 178, 178, 264, 5, COL_BLACK);
+      fLine(304, 178, 288, 264, 5, COL_BLACK);
+      florkFull(CX, 288);
+      florkEyes(CX - 20, 256, CX + 18, 254);
+      fEll(CX - 32, 270, 9, 5, pinkCheek);
+      fEll(CX + 30, 268, 9, 5, pinkCheek);
+      fLine(CX - 10, 274, CX + 12, 272, 4, COL_BLACK);
+      break;
+    }
+    case 7: {  // Soziale Batterie (3%)
+      ringCol = gfx->color565(115, 230, 215);
+      drawMoodFrame("Soziale", "Batterie");
+      florkFull(CX - 42, 278);
+      florkEyes(CX - 62, 248, CX - 24, 248);
+      fLine(CX - 70, 242, CX - 54, 244, 4, COL_BLACK);
+      fLine(CX - 32, 244, CX - 16, 242, 4, COL_BLACK);
+      fEll(CX - 72, 260, 8, 5, pinkCheek);
+      fEll(CX - 14, 260, 8, 5, pinkCheek);
+      fArc(CX - 42, 270, 12, 6, 1.15f * PI, 1.85f * PI, 4, COL_BLACK);
+      // Batterie-Icon rechts mit blinkendem roten 3%-Balken
+      int bx = CX + 58, by = 212;
+      fRect(bx + 14, by - 10, bx + 38, by, COL_BLACK);
+      fRect(bx, by, bx + 52, by + 84, COL_BLACK);
+      fRect(bx + 5, by + 5, bx + 47, by + 79, COL_WHITE);
+      if ((now / 450) % 2 == 0) {
+        fRect(bx + 9, by + 64, bx + 43, by + 75, gfx->color565(235, 45, 55));
+      }
+      gfx->setTextSize(3);
+      gfx->setTextColor(COL_BLACK);
+      gfx->setCursor(bx + 4, by + 98);
+      gfx->print("3%");
+      break;
+    }
+    case 8: {  // Im Fokus (Kopfhoerer)
+      ringCol = gfx->color565(75, 145, 250);
+      drawMoodFrame("Im Fokus");
+      florkBust(CX, 214, 58, 52, 76);
+      // Kopfhoerer-Buegel & Ohrmuscheln
+      fArc(CX, 206, 68, 62, 1.05f * PI, 1.95f * PI, 10, COL_BLACK);
+      fEll(CX - 64, 212, 14, 24, gfx->color565(50, 120, 235));
+      fEll(CX + 64, 212, 14, 24, gfx->color565(50, 120, 235));
+      fLine(CX - 30, 188, CX - 10, 196, 5, COL_BLACK);
+      fLine(CX + 30, 188, CX + 10, 196, 5, COL_BLACK);
+      florkEyes(CX - 18, 204, CX + 18, 204);
+      fLine(CX - 12, 224, CX + 12, 224, 4, COL_BLACK);
+      break;
+    }
+    case 9: {  // Hunger! (Pizza)
+      ringCol = gfx->color565(250, 155, 65);
+      drawMoodFrame("Hunger!");
+      florkBust(CX, 208, 60, 52, 78);
+      florkEyes(CX - 20, 192, CX + 18, 192);
+      fEll(CX, 218, 18, 14, COL_BLACK);
+      // Pizza-Stueck
+      fLine(CX - 56, 314, CX - 14, 294, 5, COL_BLACK);
+      fLine(CX + 56, 314, CX + 14, 294, 5, COL_BLACK);
+      fTri(CX - 32, 266, CX + 32, 266, CX, 336, gfx->color565(255, 205, 70));
+      fRect(CX - 34, 256, CX + 34, 268, gfx->color565(205, 130, 50));
+      fCirc(CX - 8, 282, 5, gfx->color565(215, 55, 45));
+      fCirc(CX + 9, 294, 5, gfx->color565(215, 55, 45));
+      fCirc(CX - 2, 308, 4, gfx->color565(215, 55, 45));
+      break;
+    }
+    case 10: {  // Zu muede (zZ)
+      ringCol = gfx->color565(125, 115, 225);
+      drawMoodFrame("Zu muede");
+      florkBust(CX, 224, 60, 52, 78);
+      fArc(CX - 20, 210, 12, 6, 0.1f * PI, 0.9f * PI, 4, COL_BLACK);
+      fArc(CX + 18, 210, 12, 6, 0.1f * PI, 0.9f * PI, 4, COL_BLACK);
+      fCirc(CX, 232, 7, COL_BLACK);
+      int zy = 148 - (int)((now / 45) % 24);
+      gfx->setTextSize(3);
+      gfx->setTextColor(gfx->color565(95, 85, 200));
+      gfx->setCursor(CX + 46, zy);
+      gfx->print("z");
+      gfx->setTextSize(2);
+      gfx->setCursor(CX + 66, zy - 16);
+      gfx->print("Z");
+      break;
+    }
+    case 11: {  // Chaos im Kopf (Spiralaugen + Kritzelwolke)
+      ringCol = gfx->color565(180, 95, 235);
+      drawMoodFrame("Chaos", "im Kopf");
+      florkBust(CX, 228, 58, 50, 76);
+      // Kringel-Sturm ueber dem Kopf
+      float ph = now * 0.005f;
+      for (int i = 0; i < 40; i++) {
+        float a = ph + i * 0.38f;
+        fCirc(CX - 40 + (i * 2) + (int)(cosf(a) * 14), 146 + (int)(sinf(a * 1.4f) * 12), 3, COL_BLACK);
+      }
+      // Wirbelaugen
+      for (int e = -1; e <= 1; e += 2) {
+        gfx->drawCircle(CX + e * 20, 214, 12, COL_BLACK);
+        gfx->drawCircle(CX + e * 20, 214, 6, COL_BLACK);
+      }
+      fLine(CX - 22, 238, CX - 8, 232, 4, COL_BLACK);
+      fLine(CX - 8, 232, CX + 6, 238, 4, COL_BLACK);
+      fLine(CX + 6, 238, CX + 20, 232, 4, COL_BLACK);
+      break;
+    }
+    case 12: {  // Laeuft bei mir (Krone + Sterne)
+      ringCol = gfx->color565(245, 195, 50);
+      drawMoodFrame("Laeuft", "bei mir");
+      florkBust(CX, 226, 58, 50, 76);
+      // Goldene Krone
+      fTri(CX - 34, 178, CX - 28, 142, CX - 12, 174, gfx->color565(250, 195, 40));
+      fTri(CX - 14, 178, CX, 134, CX + 14, 178, gfx->color565(250, 195, 40));
+      fTri(CX + 12, 174, CX + 28, 142, CX + 34, 178, gfx->color565(250, 195, 40));
+      fRect(CX - 34, 172, CX + 34, 182, gfx->color565(230, 165, 20));
+      florkEyes(CX - 20, 210, CX + 18, 210);
+      fArc(CX, 220, 20, 12, 0.08f * PI, 0.92f * PI, 4, COL_BLACK);
+      fStar(CX - 82, 186, 14.0f, gfx->color565(250, 195, 40));
+      fStar(CX + 82, 186, 14.0f, gfx->color565(250, 195, 40));
+      break;
+    }
+    case 13: {  // Kein Bock (Regenwolke)
+      ringCol = gfx->color565(120, 140, 165);
+      drawMoodFrame("Kein Bock");
+      // Dunkle Wolke + Tropfen
+      uint16_t cld = gfx->color565(130, 145, 165);
+      fCirc(CX - 22, 136, 18, cld);
+      fCirc(CX + 4, 128, 22, cld);
+      fCirc(CX + 28, 138, 16, cld);
+      fRect(CX - 24, 134, CX + 30, 152, cld);
+      int dropOff = (int)((now / 35) % 24);
+      fLine(CX - 14, 158 + dropOff, CX - 18, 168 + dropOff, 3, tearCol);
+      fLine(CX + 14, 162 + ((dropOff + 12) % 24), CX + 10, 172 + ((dropOff + 12) % 24), 3, tearCol);
+      florkBust(CX, 232, 58, 50, 76);
+      florkEyes(CX - 20, 216, CX + 18, 216);
+      fArc(CX - 2, 240, 16, 8, 1.15f * PI, 1.85f * PI, 4, COL_BLACK);
+      break;
+    }
+    case 14: {  // Send Help (Panik + SOS)
+      ringCol = gfx->color565(245, 85, 95);
+      drawMoodFrame("Send Help");
+      florkBust(CX, 224, 58, 50, 76);
+      // Grosse Panik-Augen
+      fCirc(CX - 20, 206, 10, COL_BLACK);
+      fCirc(CX + 18, 206, 10, COL_BLACK);
+      fCirc(CX - 20, 206, 6, COL_WHITE);
+      fCirc(CX + 18, 206, 6, COL_WHITE);
+      fCirc(CX - 20, 206, 3, COL_BLACK);
+      fCirc(CX + 18, 206, 3, COL_BLACK);
+      fEll(CX - 2, 234, 14, 16, COL_BLACK);
+      // Winkende Arme + SOS
+      int wave = (int)(12.0f * sinf(now / 90.0f));
+      fLine(CX - 54, 290, CX - 96, 236 + wave, 5, COL_BLACK);
+      fLine(CX + 54, 290, CX + 96, 236 - wave, 5, COL_BLACK);
+      gfx->setTextSize(3);
+      gfx->setTextColor(gfx->color565(225, 45, 55));
+      gfx->setCursor(CX - 94, 160);
+      gfx->print("!");
+      gfx->setCursor(CX + 78, 160);
+      gfx->print("!");
+      break;
+    }
+    default: {  // 15: Alles egal (Sonnenbrille + Schulterzucken)
+      ringCol = gfx->color565(135, 220, 95);
+      drawMoodFrame("Alles egal");
+      florkBust(CX, 216, 60, 52, 78);
+      fRect(CX - 36, 192, CX - 6, 210, COL_BLACK);
+      fRect(CX + 6, 192, CX + 36, 210, COL_BLACK);
+      fLine(CX - 8, 198, CX + 8, 198, 4, COL_BLACK);
+      fLine(CX - 12, 224, CX + 12, 222, 4, COL_BLACK);
+      // Schulterzucken links & rechts
+      for (int s = -1; s <= 1; s += 2) {
+        int ex = CX + s * 86, ey = 282;
+        fLine(CX + s * 54, 308, ex, ey, 5, COL_BLACK);
+        fLine(ex, ey, ex + s * 16, ey - 10, 5, COL_BLACK);
+      }
+      break;
+    }
+  }
+  finishMoodRing(ringCol);
+}
+
 // ---------------------------------------------------- Kalender-Push Overlay
 static void triggerCalNotif(const String &title, const String &timeStr, const String &body, uint32_t now) {
   notif.title = asciiClean(title);
@@ -1035,7 +1442,8 @@ static void updateBleStateChar() {
              "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) +
              ",\"bt\":" + String(btEnabled ? 1 : 0) + ",\"time\":" + String(hasValidTime() ? 1 : 0) +
              ",\"emo\":" + String(emotionsOn ? 1 : 0) + ",\"mon\":" + String(mouthOn ? 1 : 0) +
-             ",\"pup\":" + String(pupilOn ? 1 : 0) + "}";
+             ",\"pup\":" + String(pupilOn ? 1 : 0) + ",\"mood\":" + String(moodIdx) +
+             ",\"dnd\":" + String(dndMode) + "}";
   bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
   if (bleConnected && btEnabled) bleStateChar->notify();
 }
@@ -1270,6 +1678,16 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     }
   } else if (k == "test") {
     triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
+  } else if (k == "mood") {
+    moodIdx = constrain(v.toInt(), 0, MOOD_N - 1);
+    prefs.putUChar("mood", moodIdx);
+    page = P_MOOD;
+    moodSub = 0;
+  } else if (k == "dnd") {
+    dndMode = constrain(v.toInt(), 0, 1);
+    prefs.putUChar("dnd", dndMode);
+    page = P_MOOD;
+    moodSub = 1;
   } else if (k == "time") {
     setTimeFromString(v, now);
   }
@@ -1517,12 +1935,28 @@ static void handleTouch(uint32_t now) {
       return;
     }
 
-    if (max(ax, ay) > 90 && dur < 800) {  // schnelles Wischen: Seite wechseln
-      int d = (ax >= ay) ? dxl : dyl;
-      page = (page + (d < 0 ? 1 : P_COUNT - 1)) % P_COUNT;
+    if (page == P_MOOD && ay > ax && ay > 70 && dur < 800) {  // Hoch/Runter auf Moods -> Rot/Gruen-Status
+      moodSub = (moodSub == 0) ? 1 : 0;
+      return;
+    }
+
+    if (ax >= ay && ax > 90 && dur < 800) {  // horizontales Wischen: Seite wechseln
+      page = (page + (dxl < 0 ? 1 : P_COUNT - 1)) % P_COUNT;
       setPage = 0;
+      moodSub = 0;
       joyUntil = 0;
       updateBleStateChar();
+    } else if (page == P_MOOD) {
+      if (dur < 350 && moved < 35) {
+        if (moodSub == 0) {
+          moodIdx = (moodIdx + 1) % MOOD_N;
+          prefs.putUChar("mood", moodIdx);
+        } else {
+          dndMode = (dndMode + 1) % 2;
+          prefs.putUChar("dnd", dndMode);
+        }
+        updateBleStateChar();
+      }
     } else if (page == P_SETTINGS) {
       if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
     } else if (dur < 250 && moved < 30) {  // kurzes Antippen
@@ -1586,6 +2020,8 @@ void setup() {
   eyeShape = prefs.getUChar("shape", 0) % SHAPE_N;
   mouthSel = prefs.getUChar("mouth", 0) % MOUTH_N;
   tone_ = prefs.getUChar("tone", 2) % 3;
+  moodIdx = prefs.getUChar("mood", 0) % MOOD_N;
+  dndMode = prefs.getUChar("dnd", 0) % 2;
   btEnabled = prefs.getBool("bt", true);
   emotionsOn = prefs.getBool("emo", true);
   mouthOn = prefs.getBool("mon", true);
@@ -1624,6 +2060,7 @@ void loop() {
   update(now);
   gfx->fillScreen(COL_BLACK);
   if (notif.active) drawNotifOverlay(now);
+  else if (page == P_MOOD) drawMoodPage(now);
   else if (page == P_CLOCK) drawClockPage();
   else if (page == P_QUOTE) drawQuotePage();
   else if (page == P_SETTINGS) drawSettingsPage(now);
