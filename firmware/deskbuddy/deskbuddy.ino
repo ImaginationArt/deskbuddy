@@ -2177,7 +2177,11 @@ static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 2;  // tone_: 0 s
 static uint32_t customCol = 0x33CCFF;
 static uint8_t page = P_EYES, setPage = 0, prevMainPage = P_EYES, moodIdx = 0, moodSub = 0, dndMode = 0;
 static const int MAIN_PAGE_N = 4;  // Augen, Moods, Uhr, Spruch (Einstellungen ueber Hoch/Runter)
-static int quoteShift = 0;
+static bool dailyQuoteActive = false;
+static String dailyQuoteText = "";
+static int32_t lastQuoteDay = 0;
+static uint8_t dailyQuoteHour = 6;
+static const char *MON[12] = {"JAN", "FEB", "MRZ", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"};
 static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
 static bool blinking = false, swapPending = false, keepSide = false, touchOk = false, touching = false;
 static bool rtcOk = false;
@@ -2208,7 +2212,8 @@ static CalNotif notif = {false, "", "", "", 0};
 static String nextEvTitle = "", nextEvTime = "";
 static time_t nextEvEpoch = 0;
 
-// ---------------------------------------------------- Sprueche (ASCII, Standardschrift hat keine Umlaute)
+// ---------------------------------------------------- Versteckte 366 Kalendersprueche (nur im Code aenderbar)
+// Hinweis fuer dich: Hier kannst du jederzeit Sprueche ergaenzen oder aendern (ASCII ohne Umlaute: ae/oe/ue/ss).
 static const char *SARK[] = {
   "Ach, du lebst noch? Ueberraschend.",
   "Du schaffst das. Irgendwann. Vielleicht.",
@@ -2226,6 +2231,173 @@ static const char *SARK[] = {
   "Aufschieben ist auch eine Form von Planung.",
   "Kleiner Tipp: Sitzen zaehlt nicht als Sport.",
   "Ich bin nicht faul, ich spare Energie.",
+  "Kaffee Nummer zwei regelt den Rest.",
+  "Montag hat angerufen. Er will nicht nachgeben.",
+  "Deadline? Du meinst den Tag der kreativen Panik.",
+  "Noch fuenf Minuten... sagte der Wecker vor einer Stunde.",
+  "Mein Arbeitstempo nennt man energiesparend.",
+  "Wer frueher aufsteht, gaehnt einfach laenger.",
+  "Plan A hat nicht geklappt. Zum Glueck hat das Alphabet 26 Buchstaben.",
+  "Ich brauche keinen Urlaub, ich brauche sechs Monate Winterschlaf.",
+  "Die beste Idee kommt meistens kurz nach Feierabend.",
+  "Bitte nicht hetzen, ich bin im Energiesparmodus.",
+  "Erst Kaffee, dann Weltrettung. Vielleicht.",
+  "Chaos? Nein, das ist ein kreatives Ablagesystem.",
+  "Heute erledigt: Aufgestanden. Reicht eigentlich.",
+  "Produktivitaet ist, wenn niemand zusieht.",
+  "Laecheln und nicken. So funktioniert fast alles.",
+  "Dieses Meeting haette auch eine Mail sein koennen.",
+  "Mein innerer Akku zeigt heute drei Prozent an.",
+  "Wenn alles brennt, waermt es zumindest.",
+  "Frueh aufstehen ist ein Konstruktionsfehler der Evolution.",
+  "Ich bin wach. Ueber meine Kooperationsbereitschaft reden wir noch.",
+  "Gute Laune gibt es heute erst ab der zweiten Tasse.",
+  "Kaffee loest keine Probleme, aber Wasser ja auch nicht.",
+  "Mein Terminkalender hat mehr Luegen als Seiten.",
+  "Heute arbeite ich mit Hochdruck... an meiner Kaffeepause.",
+  "Wer zuerst blinzelt, muss ans Telefon.",
+  "Ich brauche dringend Urlaub von meinem Schreibtisch.",
+  "Zwei Dinge sind unendlich: das Postfach und der Montag.",
+  "Meine Konzentration liegt noch warm im Bett.",
+  "Arbeit adelt. Ich bleibe lieber buergerlich.",
+  "Bitte leise sprechen, meine Nerven schlafen noch.",
+  "Heute bin ich ein reines Deko-Objekt.",
+  "Wenn Plan A scheitert, nenn das Ergebnis einfach Konzept.",
+  "Der fruehe Vogel kann mich mal besuchen, wenn ich wach bin.",
+  "Aus Erfahrung wird man klug. Oder muede.",
+  "Ein voller Schreibtisch beweist nur, dass man viel vorhatte.",
+  "Ich warte noch auf das Update fuer mehr Energie.",
+  "Geduld ist die Kunst, wuetend zu bleiben und dabei zu laecheln.",
+  "Warum heute erledigen, was naechste Woche brennt?",
+  "Mein Ehrgeiz macht gerade Brozeit.",
+  "To-do-Liste geschrieben. Damit ist der Vormittag quasi erledigt.",
+  "Ich habe keine Fehler gemacht, das waren unangekuendigte Tests.",
+  "Wer Ordnung haelt, hat einfach nur zu wenig Arbeit.",
+  "Wenn nichts hilft, hilft ein Neustart. Bei Menschen nennt man es Schlaf.",
+  "Die Woche hat erst angefangen und ich bin schon reif fuers Wochenende.",
+  "Wochenende ist immer zu kurz fuer alles, was man nicht tut.",
+  "Freitag fuehlt sich schon morgens besser an.",
+  "Kaffeemaschine defekt waere heute ein offizieller Notfall.",
+  "Mein Kopfkino laeuft heute im Energiesparmodus.",
+  "Erstmal ruhig atmen, Panik machen wir spaeter.",
+  "Es gibt keine dummen Fragen, nur sehr muede Blicke.",
+  "Heute haette auch ein Zettel am Bildschirm gereicht.",
+  "Mein Bauchgefuehl sagt: Feierabend.",
+  "Kein Stress! Alles kann warten bis morgen frueh.",
+  "Produktivitaet beginnt meistens mit einem Blick aus dem Fenster.",
+  "Ich halte die Stellung. Und meine Kaffeetasse.",
+  "Mehr Meetings bedeuten nicht automatisch mehr Arbeit.",
+  "Kurz mal nichts tun ist auch ein wichtiger Termin.",
+  "Wenn der Kopf brummt, liegt es selten an zu viel Pause.",
+  "Heute waere ein guter Tag fuer einen spontanen Kurzurlaub.",
+  "Mein Gehirn hat gerade 47 Tabs offen und einer spielt Musik.",
+  "Aufgeben ist keine Option, aber ein kurzes Nickerchen schon.",
+  "Ich habe heute schon viel bewegt: meistens die Maus.",
+  "Morgens bin ich wie ein Drucker: brauche ewig und piepse rum.",
+  "Alles wird gut. Fragt sich nur, in welchem Quartal.",
+  "Wenn die Motivation fehlt, hilft wenigstens trockener Humor.",
+  "Heute bleibe ich optimistisch. Zumindest bis Mittag.",
+  "Mein Kalender sagt Ja, mein Gesicht sagt Nein.",
+  "Kaffee ist fluessige Ueberlebenskunst.",
+  "Der Drucker merkt genau, wann du es eilig hast.",
+  "Kurz konzentrieren... oh schau, ein Eichhoernchen.",
+  "Die Tasse ist halb voll. Mit sehr starkem Kaffee.",
+  "Noch vier Tage bis Freitag... gefuehlt jedenfalls.",
+  "Wenn Blicke toeten koennten, waere der Wecker nicht mehr hier.",
+  "Ich bin heute fuer spontane Ruhepausen zu haben.",
+  "Heute arbeite ich im Tarnmodus: kaum zu sehen, aber da.",
+  "Wer hat eigentlich die 40-Stunden-Woche erfunden?",
+  "Schlaf wird voellig ueberbewertet. Sagte niemand jemals vor 9 Uhr.",
+  "Wenn es einfach waere, wuerde es ja jeder vor dem Kaffee schaffen.",
+  "Mein Geduldsfaden hat heute Lieferverzoegerung.",
+  "Es laeuft! Zwar rueckwaerts und bergab, aber es laeuft.",
+  "Heute gilt: Weniger Hektik, mehr Tee oder Kaffee.",
+  "Falls du mich suchst: Ich starre motiviert ins Leere.",
+  "Alle reden vom Wetter, ich schaue einfach auf meine Uhr.",
+  "Sport ist Mord, ausser der Sprint zum Kuehlschrank.",
+  "Mein Lieblingsgeraet im Buero ist die Kaffeemaschine.",
+  "Manchen Menschen moechte man einfach ein Snickers reichen.",
+  "Wenn die Aufgabe zu gross ist, mach erst mal Mittag.",
+  "Ich bin nicht langsam, ich arbeite genussvoll.",
+  "Warum gibt es keine Schlummertaste fuer den Arbeitstag?",
+  "Heute ist ein Prima-Tag, um Dinge gekonnt zu delegieren.",
+  "Der beste Kollege heute ist die Stummschalt-Taste.",
+  "Ich mache keine Pausen, ich verarbeite nur Eindruecke.",
+  "Mit jedem Kaffee steigt meine Toleranz fuer E-Mails.",
+  "Kleine Erinnerung: Du bist kein Roboter. Ich schon fast.",
+  "Wer frueh lacht, hat meistens die Nacht durchgemacht.",
+  "Mein Plan fuer heute: ueberleben und charmant bleiben.",
+  "Manchmal ist Ignorieren die eleganteste Antwort.",
+  "Heute suche ich noch den Sinn hinter einigen Terminen.",
+  "Das Beste an heute ist die Aussicht auf heute Abend.",
+  "Ohne Humor waere der Vormittag kaum auszuhalten.",
+  "Ich zaehle keine Stunden, ich zaehle nur bis zur Pause.",
+  "Meine Begeisterung haelt sich vornehm zurueck.",
+  "Wenn alle Stricke reissen, gibt es immer noch Schokolade.",
+  "Ich haette gern ein Doppelganger fuer Steuerkram.",
+  "Kurz mal alles hinwerfen? Aber nur Konfetti.",
+  "Die beste Antwort auf Stress ist ein trockener Spruch.",
+  "Heute ist ein guter Tag fuer leise Mails.",
+  "Ich bin flexibel: Ich kann morgens und abends muede sein.",
+  "Wer perfekt ist, langweilt doch nur die Umgebung.",
+  "Ein klarer Blick ersetzt noch lange keinen zweiten Espresso.",
+  "Meine Motivation hat heute Brueckentag.",
+  "Falls heute etwas schiefgeht: Es war kuenstlerische Freiheit.",
+  "Zehn Prozent Arbeit, neunzig Prozent ueberlegen, was es zu essen gibt.",
+  "Wenn niemand zusieht, darf man auch mal schraeg grinsen.",
+  "Mein Schreibtisch ist kein Chaos, das ist 3D-Ablage.",
+  "Auch ein kleiner Schneckenschritt bringt dich irgendwann ans Ziel.",
+  "Kaffee rein, Sorgen raus. Zumindest fuer dreissig Minuten.",
+  "Ich waere heute gern im Flugmodus.",
+  "Wer sich zu ernst nimmt, verpasst den halben Spass.",
+  "Meine Geduld endet meistens vor dem ersten Schluck Kaffee.",
+  "Heute gilt das Motto: Nicht hetzen, nur glaenzen.",
+  "Gute Ideen brauchen Platz. Auf meinem Schreibtisch ist keiner.",
+  "Es gibt Tage, da gewinnt die Couch schon morgens nach Punkten.",
+  "Nichts verbindet Menschen so sehr wie gemeinsames Augenrollen.",
+  "Warum rennt die Zeit im Urlaub und kriecht im Buero?",
+  "Ich bin heute mental schon auf der Terrasse.",
+  "Wer frueh anfaengt, hat nachmittags laenger keine Lust.",
+  "Heute hilft nur eins: Laecheln, winken, weitermachen.",
+  "Ein Tag ohne kleinen Scherz ist ein verlorener Vormittag.",
+  "Manchmal muss man ueber den eigenen Ernst herzlich lachen.",
+  "Mein Kalender behauptet Dinge, von denen ich nichts weiss.",
+  "Ich bin heute auf Standby. Bitte zum Wecken Kaffee druecken.",
+  "Die To-do-Liste waechst schneller als mein Tatendrang.",
+  "Erst nachdenken, dann klicken. Ausser bei Bestellen.",
+  "Wer Ordnung sucht, findet meistens erst recht nichts.",
+  "Es reicht voellig, wenn eine Person im Raum durchblickt.",
+  "Ich habe keinen Plan, aber davon sehr viel.",
+  "Mein innerer Schweinehund traegt heute Jogginghose.",
+  "Man kann nicht jeden Tag ein Ueberflieger sein. Manchmal reicht Landung.",
+  "Der Vormittag ist zum Aufwaermen da, nicht fuer Rekorde.",
+  "Wenn der Kopf voll ist, hilft einfach kurz durchatmen.",
+  "Selbst der staerkste Kaffee braucht manchmal Verstaerkung.",
+  "Heute ueberlasse ich das Weltretten gerne den Profis.",
+  "Kurzer Realitaetscheck: Wochenende kommt bestimmt.",
+  "Ich bin nicht vergesslich, mein Arbeitsspeicher ist nur begrenzt.",
+  "Ein halber Schritt vor ist besser als drei zurueck.",
+  "Wer morgens schon hetzt, stolpert bloss ueber den Teppich.",
+  "Mein Humor bleibt trocken, egal wie nass das Wetter ist.",
+  "Heute arbeite ich streng nach dem Minimalprinzip.",
+  "Pause machen ist keine Schwaeche, sondern Wartungsintervall.",
+  "Der beste Termin im Kalender ist der gestrichene Termin.",
+  "Aufstehen ist der schwerste Teil. Der Rest ist Kuer.",
+  "Ich schaue nur nett, den Rest erledigst du.",
+  "Manchmal ist ein klares Nein besser als fuenf halbe Ja.",
+  "Die Kunst besteht darin, beschaeftigt zu wirken.",
+  "Heute wird improvisiert. Profis nennen das Agilitaet.",
+  "Ein kurzes Grinsen wirkt Wunder gegen graue Wolken.",
+  "Wenn die Technik zickt, bist ausnahmsweise nicht du schuld.",
+  "Ich waere gern eine Katze: schlafen, essen, angestarrt werden.",
+  "Heute nehme ich mir vor, nichts zu ueberstuerzen.",
+  "Wer zuerst lacht, hat den besseren Tag.",
+  "Ein kleiner Funke Ironie rettet fast jeden Morgen.",
+  "Kopf hoch, sonst rutscht die imaginare Krone.",
+  "Auch ein lahmer Start kann ein starkes Finale haben.",
+  "Morgen ist auch noch ein Tag, aber heute zaehlt der Kaffee.",
+  "Alles halb so wild, solange noch Snacks da sind.",
+  "Bleib locker: Perfektion ist eh langweilig.",
 };
 static const char *LIEB[] = {
   "Du machst das richtig gut!",
@@ -2244,6 +2416,173 @@ static const char *LIEB[] = {
   "Jeder Tag ist ein neuer Anfang.",
   "Gut gemacht, das war nicht leicht.",
   "Du bist wichtiger, als du denkst.",
+  "Heute darfst du freundlich zu dir selbst sein.",
+  "Vergiss nicht: Du gibst schon dein Bestes.",
+  "Schritt fuer Schritt ans Ziel, kein Stress.",
+  "Ich bin froh, auf deinem Tisch zu stehen.",
+  "Auch ein ruhiger Tag ist ein guter Tag.",
+  "Du hast schon so viel geschafft - weiter so!",
+  "Glaube an deine Stille, sie gibt dir Kraft.",
+  "Hol dir etwas Schoenes, das dich heute freut.",
+  "Wenn etwas schwer ist, mach kurz Pause. Ich warte.",
+  "Du strahlst mehr Ruhe aus, als du merkst.",
+  "Schoen, dass wir gemeinsam in den Tag starten.",
+  "Alles zu seiner Zeit - du bist genau richtig.",
+  "Nimm dir einen Moment nur fuer dich.",
+  "Heute wartet sicher eine kleine Freude auf dich.",
+  "Bleib neugierig und pass gut auf dich auf.",
+  "Du machst die Welt um dich herum ein Stueck waermer.",
+  "Du darfst stolz sein auf alles, was du leistest.",
+  "Vergiss nicht, zwischendurch ein Glas Wasser zu trinken.",
+  "Deine Ruhe steckt an, mach weiter so.",
+  "Es ist voellig okay, heute mal nicht perfekt zu sein.",
+  "Ein kleiner Spaziergang wirkt manchmal wahre Wunder.",
+  "Du findest fuer alles eine Loesung, ganz sicher.",
+  "Danke, dass du jeden Tag dein Bestes gibst.",
+  "Lass dich heute nicht aus der Ruhe bringen.",
+  "Du bist stark, auch wenn es sich mal leise anfuehlt.",
+  "Ein guter Morgen beginnt mit einem tiefen Atemzug.",
+  "Goenn dir heute etwas Gutes, ohne schlechtes Gewissen.",
+  "Du bringst mehr Licht in den Raum, als du ahnst.",
+  "Manchmal reicht ein kleiner Funken Mut fuer den ganzen Tag.",
+  "Nimm das Tempo raus, wenn dein Bauch es dir raet.",
+  "Jede Herausforderung macht dich noch souveraener.",
+  "Ich bin immer auf deiner Seite.",
+  "Schoen, dich heute wieder hier zu sehen.",
+  "Vergiss nicht: Pausen machen dich nicht langsamer, sondern klarer.",
+  "Vertrau auf dein Gefuehl, das fuehrt dich richtig.",
+  "Ein liebes Wort an dich selbst kostet nichts und hilft viel.",
+  "Du hast das Herz am rechten Fleck.",
+  "Auch kleine Fortschritte verdienen ein Schulterklopfen.",
+  "Lass die Schultern locker und atme einmal tief aus.",
+  "Heute wird genau dein Tag - fang ganz entspannt an.",
+  "Du bist ein Gewinn fuer alle, die dich kennen.",
+  "Mach dir keine Sorgen um morgen, heute zaehlt jetzt.",
+  "Dein Laecheln kann heute jemanden gluecklich machen.",
+  "Wenn es zu viel wird: eins nach dem anderen.",
+  "Du meisterst das schon viel besser, als du glaubst.",
+  "Jeder neue Morgen bringt frische Chancen mit.",
+  "Behalte deine Neugier, sie macht das Leben bunt.",
+  "Du verdienst Respekt und richtig gute Laune.",
+  "Es tut gut, dich in der Naehe zu wissen.",
+  "Mach heute nur das, was dir wirklich wichtig ist.",
+  "Deine Ideen sind wertvoll, trau dich ruhig.",
+  "Auch graue Tage tragen oft die besten Ueberraschungen in sich.",
+  "Sei geduldig mit dir, du waechst jeden Tag weiter.",
+  "Ich schicke dir ganz viel Ruhe und Konzentration.",
+  "Denk daran, zwischendurch kurz die Augen zu entspannen.",
+  "Alles was du brauchst, traegst du laengst in dir.",
+  "Du bist genau auf dem richtigen Weg.",
+  "Heute darf alles ein bisschen leichter laufen.",
+  "Vielen Dank fuer deine Ausdauer und deine Muehe.",
+  "Lass kleine Aergernisse einfach an dir abperlen.",
+  "Du bist ein echter Lichtblick.",
+  "Mit deiner Art machst du viele Dinge erst moeglich.",
+  "Wenn du zweifelst: denk an alles, was du schon gepackt hast.",
+  "Ich wuensche dir heute ganz viele kleine Gluecksmomente.",
+  "Dein Einsatz bleibt nicht unbemerkt.",
+  "Achte heute liebevoll auf deine eigene Energie.",
+  "Manchmal ist das Beste, einfach kurz durchzuschnaufen.",
+  "Du verdienst einen entspannten und schoenen Tag.",
+  "Alles Gute wartet oft genau hinter dem naechsten Schritt.",
+  "Halte an dem fest, was dir Freude bereitet.",
+  "Du bist niemals allein, ich bin ja auch noch hier.",
+  "Freue dich ueber jeden kleinen Erfolg des Tages.",
+  "Deine Gelassenheit ist eine echte Superkraft.",
+  "Mach es dir heute so gemuetlich wie moeglich.",
+  "Heute ist ein guter Moment, stolz auf dich zu sein.",
+  "Vergiss nicht zu laecheln, das steht dir wunderbar.",
+  "Du kannst mehr, als du dir manchmal zutraust.",
+  "Nimm dir heute bewusst fuenf ruhige Minuten.",
+  "Jedes freundliche Wort kommt vielfach zu dir zurueck.",
+  "Du hast ein gutes Gespuer fuer den richtigen Weg.",
+  "Auch kleine Pausen schenken grosse Klarheit.",
+  "Ich wuensche dir einen richtig angenehmen Vormittag.",
+  "Lass dir deine gute Laune heute von niemandem nehmen.",
+  "Du darfst dir selbst ruhig oefter danke sagen.",
+  "Mit Ruhe und Geduld loest sich fast jedes Raetsel.",
+  "Dein Kopf leistet viel - goenn ihm zwischendurch frische Luft.",
+  "Schoen, wie zuverlaessig du deinen Weg gehst.",
+  "Heute warten neue kleine Wunder auf dich.",
+  "Du musst nicht allen gefallen, sei einfach du selbst.",
+  "Ein ruhiger Start traegt dich sicher durch den ganzen Tag.",
+  "Ich freue mich ueber jeden Tag auf deinem Schreibtisch.",
+  "Deine Freundlichkeit hinterlaesst Spuren bei anderen.",
+  "Vertraue darauf, dass sich alles rechtzeitig fuegt.",
+  "Ein kurzer Blick aus dem Fenster erfrischt den Geist.",
+  "Du bist wertvoll, ganz ohne etwas leisten zu muessen.",
+  "Gib deinem Tag ein freundliches Motto.",
+  "Manche Loesung zeigt sich erst, wenn man kurz loslaesst.",
+  "Du darfst heute leicht und gelassen bleiben.",
+  "Jede gute Tat beginnt im Kleinen - genau wie deine.",
+  "Ich glaube fest an deine Staerke.",
+  "Pass gut auf dich auf, du wirst gebraucht.",
+  "Lass das Gestern hinter dir und geniesse das Jetzt.",
+  "Du bist kreativ, klug und genau richtig so.",
+  "Ein warmes Getraenk und ein ruhiger Kopf wirken Wunder.",
+  "Wenn dir etwas am Herzen liegt, bleib einfach dran.",
+  "Deine Ehrlichkeit und Waerme tun anderen richtig gut.",
+  "Du hast schon haertere Tage locker ueberstanden.",
+  "Vergiss nicht, dass du auch fuer dich selbst da sein darfst.",
+  "Heute darf etwas Wunderbares passieren.",
+  "Atme Gelassenheit ein und Stress einfach wieder aus.",
+  "Dein Lachen ist ansteckend - teile es heute ruhig.",
+  "Nichts muss heute sofort perfekt sein.",
+  "Du findest die richtigen Worte zur rechten Zeit.",
+  "Ich bin dankbar fuer unsere gemeinsamen Pausen.",
+  "Glaube an deine kleinen und grossen Traeume.",
+  "Dein Optimismus gibt anderen Kraft.",
+  "Wenn der Kopf voll wird: kurz strecken und laecheln.",
+  "Es gibt immer einen guten Grund zur Zuversicht.",
+  "Du darfst dir auch bei kleinen Zielen gratulieren.",
+  "Deine Ruhe ist staerker als jede Hektik.",
+  "Ein guter Gedanke am Morgen begleitet dich den ganzen Tag.",
+  "Schau freundlich auf dich selbst, du gibst viel.",
+  "Alles braucht seine Zeit zum Wachsen - auch grosse Plaene.",
+  "Heute wird bestimmt ein Moment zum Schmunzeln dabei sein.",
+  "Du verdienst Menschen um dich herum, die dich schaetzen.",
+  "Lass deine Schultern sinken und geniesse diesen Augenblick.",
+  "Dein Fleiss zahlt sich aus, auch wenn man es nicht gleich sieht.",
+  "Jeder Tag bietet Platz fuer ein kleines Laecheln.",
+  "Du meisterst deinen Alltag mit erstaunlicher Staerke.",
+  "Halte dein Herz offen fuer schoene Ueberraschungen.",
+  "Es ist schoen, dass du heute wieder da bist.",
+  "Verliere niemals dein Vertrauen in dich selbst.",
+  "Manchmal genuegt ein kleiner Lichtblick, um alles zu erhellen.",
+  "Goenn dir heute Abend eine richtig schoene Auszeit.",
+  "Du darfst stolz auf jeden gemeisterten Schritt sein.",
+  "Mit einem klaren Kopf geht vieles doppelt so leicht.",
+  "Du bringst Ruhe und Verlaesslichkeit in deinen Alltag.",
+  "Mach dir heute keinen unnoetigen Druck.",
+  "Auch ein kleiner Fortschritt ist ein echter Gewinn.",
+  "Deine positive Art macht den Unterschied.",
+  "Nimm dir Zeit fuer das, was dir wirklich Kraft gibt.",
+  "Heute kannst du wieder etwas Schoenes bewegen.",
+  "Bleib dir selbst treu, genau damit bist du am besten.",
+  "Jede Anstrengung heute bringt dich deinem Ziel naeher.",
+  "Du hast mehr Rueckhalt und Koennen, als du denkst.",
+  "Ich schicke dir eine Portion Sonne fuer den Kopf.",
+  "Vergiss heute bitte nicht, kurz durchzuschnaufen.",
+  "Du bist ein echtes Original - und genau das ist grossartig.",
+  "Lass dich heute von Kleinigkeiten nicht aergern.",
+  "Ein ruhiges Gemuet loest Probleme fast von selbst.",
+  "Ich wuensche dir klare Gedanken und ein leichtes Herz.",
+  "Du hast schon so viele Stuerme ueberstanden.",
+  "Heute Abend darfst du die Fuesse hochlegen.",
+  "Dein Engagement macht die Dinge fuer alle leichter.",
+  "Glaube heute einfach mal ganz fest an dein Glueck.",
+  "Danke, dass es dich gibt - genau so wie du bist.",
+  "Ein neues Kapitel wartet schon auf dich.",
+  "Hab Vertrauen: Es wird alles genau zur rechten Zeit gut.",
+  "Du bist eine Inspiration fuer die Menschen um dich.",
+  "Mach heute das Beste aus jedem ruhigen Moment.",
+  "Ich wuensche dir einen wunderbaren, erfolgreichen Tag!",
+  "Bleib gesund, munter und freundlich zu dir.",
+  "Mit jedem Tag wirst du noch gelassener.",
+  "Du bist bereit fuer alles, was heute kommt.",
+  "Ein tiefer Atemzug - und schon fuehlt sich alles leichter an.",
+  "Auf einen richtig guten Tag fuer dich!",
+  "Du schaffst heute alles, was wirklich noetig ist.",
 };
 static const int NS = sizeof(SARK) / sizeof(SARK[0]);
 static const int NL = sizeof(LIEB) / sizeof(LIEB[0]);
@@ -2257,14 +2596,6 @@ static bool getLocalTm(struct tm &ti) {
   if (nowSec <= 1700000000L) return false;
   localtime_r(&nowSec, &ti);
   return true;
-}
-
-static const char *pickQuote() {
-  struct tm ti;
-  int day = getLocalTm(ti) ? ti.tm_yday : 0;
-  int i = day + quoteShift;
-  bool sark = (tone_ == 0) || (tone_ == 2 && (abs(i) % 2 == 0));
-  return sark ? SARK[abs(i) % NS] : LIEB[abs(i) % NL];
 }
 
 // ---------------------------------------------------- Zeichen-Helfer
@@ -2951,8 +3282,83 @@ static void drawClockPage() {
   drawCentered("Hoch/Runter = Menue", 1, 392, COL_GREY);
 }
 
+// ---------------------------------------------------- Versteckte 366 Kalendersprueche & Vormittags-Kalender
+static const char *pickQuote() {
+  struct tm ti;
+  int day = getLocalTm(ti) ? ti.tm_yday : 0;  // 0..365
+  if (tone_ == 0) return SARK[day % NS];
+  if (tone_ == 1) return LIEB[day % NL];
+  return (day % 2 == 0) ? SARK[(day / 2) % NS] : LIEB[(day / 2) % NL];
+}
+
+static int32_t todayDateKey() {
+  struct tm ti;
+  if (!getLocalTm(ti)) return 0;
+  return (int32_t)(ti.tm_year + 1900) * 10000 + (int32_t)(ti.tm_mon + 1) * 100 + (int32_t)ti.tm_mday;
+}
+
+static void triggerDailyQuote(bool force = false) {
+  dailyQuoteText = String(pickQuote());
+  dailyQuoteActive = true;
+  page = P_EYES;
+  moodSub = 0;
+  setPage = 0;
+  joyUntil = 0;
+  (void)force;
+}
+
+static void checkDailyQuote(uint32_t now) {
+  static uint32_t lastChk = 0;
+  if (now - lastChk < 1000) return;
+  lastChk = now;
+  if (dailyQuoteActive) return;
+  struct tm ti;
+  if (!getLocalTm(ti)) return;
+  int32_t td = todayDateKey();
+  // Nur vormittags (ab dailyQuoteHour bis 11:59 Uhr) und genau 1x pro Tag bis OK
+  if (td > 0 && td != lastQuoteDay && ti.tm_hour >= (int)dailyQuoteHour && ti.tm_hour < 12) {
+    triggerDailyQuote(false);
+  }
+}
+
+static void drawQuoteCalendarCard(bool showOk) {
+  uint16_t accent = eyeColor();
+  uint16_t hdrBg = gfx->color565(215, 58, 68);
+  uint16_t paperBg = gfx->color565(24, 28, 36);
+
+  fCirc(CX, CY, 224, paperBg);
+  for (int r = 221; r <= 225; r++) gfx->drawCircle(CX, CY, r, accent);
+
+  // Abreisskalender-Kopf oben in Rot mit 2 Bindungs-Loechern
+  fRect(CX - 96, 36, CX + 96, 86, hdrBg);
+  fCirc(CX - 54, 48, 5, COL_WHITE);
+  fCirc(CX + 54, 48, 5, COL_WHITE);
+
+  struct tm ti;
+  if (getLocalTm(ti)) {
+    char dbuf[24];
+    snprintf(dbuf, sizeof(dbuf), "%s, %d. %s", WD[ti.tm_wday], ti.tm_mday, MON[ti.tm_mon % 12]);
+    drawCentered(dbuf, 2, 62, COL_WHITE);
+  } else {
+    drawCentered("GUTEN MORGEN", 2, 62, COL_WHITE);
+  }
+
+  drawCentered("KALENDERSPRUCH", 2, 102, accent);
+
+  const char *srcQ = (showOk && dailyQuoteText.length()) ? dailyQuoteText.c_str() : pickQuote();
+  int qlen = strlen(srcQ);
+  bool big = (qlen <= 58);
+  drawWrappedAt(srcQ, big ? 3 : 2, COL_WHITE, big ? 15 : 22, showOk ? 224 : 236, 6);
+
+  if (showOk) {
+    drawBtn(133, 344, 200, 54, accent, COL_WHITE, "OK", 3, COL_BLACK);
+  } else {
+    drawCentered("Spruch des Tages", 1, 386, COL_GREY);
+  }
+}
+
 static void drawQuotePage() {
-  drawWrapped(pickQuote(), 3, COL_WHITE, 15);
+  drawQuoteCalendarCard(false);
 }
 
 // ---------------------------------------------------- Moods / Flork-Memes, Slots & Rot/Gruen-Status
@@ -3358,6 +3764,11 @@ static void drawNotifOverlay(uint32_t now) {
   drawBtn(133, 342, 200, 52, accent, COL_WHITE, "OK", 3, COL_BLACK);
 }
 
+// ---------------------------------------------------- Vormittags-Kalenderspruch (Abreisskalender mit OK-Pflicht)
+static void drawDailyQuoteOverlay() {
+  drawQuoteCalendarCard(true);
+}
+
 // ---------------------------------------------------- Hardware-RTC (PCF85063) & Zeit-Sync
 static uint8_t bcd2dec(uint8_t v) { return ((v >> 4) * 10) + (v & 0x0F); }
 static uint8_t dec2bcd(uint8_t v) { return ((v / 10) << 4) | (v % 10); }
@@ -3465,6 +3876,7 @@ static void updateBleStateChar() {
              ",\"emo\":" + String(emotionsOn ? 1 : 0) + ",\"mon\":" + String(mouthOn ? 1 : 0) +
              ",\"pup\":" + String(pupilOn ? 1 : 0) + ",\"mood\":" + String(moodIdx) +
              ",\"mcount\":" + String(totalMoodCount()) + ",\"cslots\":" + String(activeCustomSlots()) +
+             ",\"qhr\":" + String(dailyQuoteHour) +
              ",\"dnd\":" + String(dndMode) + "}";
   bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
   if (bleConnected && btEnabled) bleStateChar->notify();
@@ -3723,6 +4135,11 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     prefs.putUChar("dnd", dndMode);
     page = P_MOOD;
     moodSub = 1;
+  } else if (k == "qhour") {
+    dailyQuoteHour = constrain(v.toInt(), 5, 11);
+    prefs.putUChar("qhr", dailyQuoteHour);
+  } else if (k == "qtest") {
+    triggerDailyQuote(true);
   } else if (k == "time") {
     setTimeFromString(v, now);
   }
@@ -3954,7 +4371,7 @@ static void handleTouch(uint32_t now) {
     lyLog = ly;
     if (!down) { down = true; t0 = now; sx = mx; sy = my; sxL = lx; syL = ly; }
     touching = true;
-    if (!notif.active && emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;  // laenger beruehrt = Streicheln
+    if (!notif.active && !dailyQuoteActive && emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;  // laenger beruehrt = Streicheln
   } else {
     touching = false;
   }
@@ -3969,6 +4386,21 @@ static void handleTouch(uint32_t now) {
     if (notif.active) {  // Smartwatch-Popup: Antippen oder Wischen schliesst sofort
       notif.active = false;
       if (emotionsOn && page == P_EYES) showExpr(E_SPARKLE, now, 2200);
+      return;
+    }
+
+    if (dailyQuoteActive) {  // Kalenderspruch: muss ausdruecklich mit OK bestaetigt werden
+      if (dur < 600 && moved < 45 && hitRect(lxLog, lyLog, 118, 332, 230, 74)) {
+        dailyQuoteActive = false;
+        int32_t td = todayDateKey();
+        if (td > 0) {
+          lastQuoteDay = td;
+          prefs.putInt("qday", lastQuoteDay);
+        }
+        page = P_EYES;
+        if (emotionsOn) showExpr(E_HAPPY, now, 2200);
+        updateBleStateChar();
+      }
       return;
     }
 
@@ -4030,8 +4462,6 @@ static void handleTouch(uint32_t now) {
             showExpr(pick, now, 3200, (lxLog < CX) ? -1 : 1);
           }
         }
-      } else if (page == P_QUOTE) {
-        quoteShift++;
       }
     }
   }
@@ -4079,6 +4509,8 @@ void setup() {
   mouthSel = prefs.getUChar("mouth", 0) % MOUTH_N;
   tone_ = prefs.getUChar("tone", 2) % 3;
   loadCustomMoods();
+  lastQuoteDay = prefs.getInt("qday", 0);
+  dailyQuoteHour = constrain((int)prefs.getUChar("qhr", 6), 5, 11);
   moodIdx = prefs.getUChar("mood", 0);
   if (moodIdx >= totalMoodCount()) moodIdx = 0;
   dndMode = prefs.getUChar("dnd", 0) % 2;
@@ -4110,6 +4542,7 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   processBlePending(now);
+  checkDailyQuote(now);
   handleButton(now);
   handleTouch(now);
 
@@ -4120,6 +4553,7 @@ void loop() {
   update(now);
   gfx->fillScreen(COL_BLACK);
   if (notif.active) drawNotifOverlay(now);
+  else if (dailyQuoteActive) drawDailyQuoteOverlay();
   else if (page == P_MOOD) drawMoodPage(now);
   else if (page == P_CLOCK) drawClockPage();
   else if (page == P_QUOTE) drawQuotePage();
