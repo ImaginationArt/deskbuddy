@@ -4,8 +4,9 @@
 //  Pins laut Waveshare Hardware Reference.
 //
 //  Bedienung am BuddyGo
-//   Streicheln (Augen-Seite)                  = Freude (wenn Emotionen An)
-//   Kurzes Antippen (Augen-Seite)             = Reaktion (Doppeltippen = Verliebt)
+//   Streicheln (Augen-Seite)                  = Freude (wenn Emotionen An & Akku > 20%)
+//   Kurzes Antippen (Augen-Seite)             = Reaktion
+//   Doppeltippen (egal wo)                    = Aktueller Tag (Kalenderblatt-Overlay)
 //   Wischen links/rechts                      = Seite wechseln (Augen <-> Quests)
 //   Hoch-/Runter-Wischen                      = Einstellungen (1/2 <-> 2/2, nochmal = Zurueck)
 //   BOOT-Taste kurz / mittel / lang           = Augenform / Farbe / Drehung (90 Grad)
@@ -101,6 +102,11 @@ static bool rtcOk = false;
 static bool pmuOk = false, battPresent = false, battCharging = false, lowBattMode = false;
 static uint8_t battPct = 100, lowBattHits = 0;
 static uint16_t battMv = 0;
+static bool dayOverlayActive = false;
+static uint32_t dayOverlayAt = 0, lastGlobalTap = 0;
+static uint8_t lastTapPage = P_EYES;
+static const char *MON_FULL[12] = {"JANUAR", "FEBRUAR", "MAERZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"};
+static const char *WD_FULL[7] = {"SONNTAG", "MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG"};
 static bool emotionsOn = true, mouthOn = false, pupilOn = false;
 static float lid = 1.0f;
 static int skepSide = 1;
@@ -1738,6 +1744,60 @@ static void drawEyesPage(uint32_t now) {
   }
 }
 
+static int isoWeekNumber(const struct tm &ti) {
+  int dow = (ti.tm_wday + 6) % 7;  // Mo=0 .. So=6
+  struct tm thuTm = ti;
+  thuTm.tm_hour = 12;
+  thuTm.tm_min = 0;
+  thuTm.tm_sec = 0;
+  thuTm.tm_isdst = -1;
+  thuTm.tm_mday += (3 - dow);
+  time_t tThu = mktime(&thuTm);
+  if (tThu <= 0) return 1;
+  struct tm thu;
+  localtime_r(&tThu, &thu);
+  return (thu.tm_yday / 7) + 1;
+}
+
+static void drawDayOverlay(uint32_t now) {
+  (void)now;
+  uint16_t accent = eyeColor();
+  uint16_t hdrBg = gfx->color565(215, 58, 68);
+  uint16_t paperBg = gfx->color565(22, 26, 35);
+
+  fCirc(CX, CY, 224, paperBg);
+  for (int r = 221; r <= 225; r++) gfx->drawCircle(CX, CY, r, accent);
+
+  fRect(CX - 104, 36, CX + 104, 92, hdrBg);
+  fCirc(CX - 58, 48, 5, COL_WHITE);
+  fCirc(CX + 58, 48, 5, COL_WHITE);
+
+  struct tm ti;
+  if (getLocalTm(ti)) {
+    char buf[36];
+    snprintf(buf, sizeof(buf), "%s %d", MON_FULL[ti.tm_mon % 12], ti.tm_year + 1900);
+    drawCentered(buf, 2, 66, COL_WHITE);
+    drawCentered(WD_FULL[ti.tm_wday % 7], 3, 114, accent);
+
+    snprintf(buf, sizeof(buf), "%d", ti.tm_mday);
+    drawCentered(buf, 12, 158, COL_WHITE);
+
+    fRect(96, 278, 370, 279, gfx->color565(64, 76, 98));
+    snprintf(buf, sizeof(buf), "KW %02d  |  %02d:%02d Uhr", isoWeekNumber(ti), ti.tm_hour, ti.tm_min);
+    drawCentered(buf, 2, 298, COL_WHITE);
+
+    int yr = ti.tm_year + 1900;
+    bool leap = ((yr % 4 == 0 && yr % 100 != 0) || (yr % 400 == 0));
+    snprintf(buf, sizeof(buf), "Tag %d / %d", ti.tm_yday + 1, leap ? 366 : 365);
+    drawCentered(buf, 2, 330, COL_GREY);
+  } else {
+    drawCentered("AKTUELLER TAG", 2, 66, COL_WHITE);
+    drawCentered("--", 10, 168, COL_WHITE);
+    drawCentered("Zeit via Handy-App senden", 2, 298, COL_GREY);
+  }
+  drawCentered("Tippen zum Schliessen", 1, 388, COL_GREY);
+}
+
 
 // ---------------------------------------------------- Hardware-RTC (PCF85063) & Zeit-Sync
 static uint8_t bcd2dec(uint8_t v) { return ((v >> 4) * 10) + (v & 0x0F); }
@@ -2277,7 +2337,8 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
 
 // ---------------------------------------------------- Beruehrung
 static void handleTouch(uint32_t now) {
-  static uint32_t lastPoll = 0, lastSeen = 0, t0 = 0, lastTapTime = 0;
+  static uint32_t lastPoll = 0, lastSeen = 0, t0 = 0;
+  static uint8_t missCnt = 2;
   static bool down = false;
   static int sx = 0, sy = 0, mx = 0, my = 0, sxL = 0, syL = 0;
   if (now - lastPoll < 25) return;
@@ -2288,11 +2349,14 @@ static void handleTouch(uint32_t now) {
     if (tp.hasPoints()) {
       const TouchPoint &p = tp.getPoint(0);
       lastSeen = now;
+      missCnt = 0;
       mx = p.x;
       my = p.y;
+    } else if (missCnt < 2) {
+      missCnt++;
     }
   }
-  bool pressed = lastSeen > 0 && (now - lastSeen) < 120;
+  bool pressed = (missCnt < 2);
 
   if (pressed) {
     int lx = mx, ly = my;
@@ -2301,7 +2365,7 @@ static void handleTouch(uint32_t now) {
     lyLog = ly;
     if (!down) { down = true; t0 = now; sx = mx; sy = my; sxL = lx; syL = ly; }
     touching = true;
-    if (!lowBattMode && emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;
+    if (!dayOverlayActive && !lowBattMode && emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;
   } else {
     touching = false;
   }
@@ -2315,10 +2379,18 @@ static void handleTouch(uint32_t now) {
 
     if ((int32_t)(questCelebUntil - now) > 0) {
       questCelebUntil = 0;
+      lastGlobalTap = 0;
+      return;
+    }
+
+    if (dayOverlayActive) {
+      if ((now - dayOverlayAt) > 350) dayOverlayActive = false;
+      lastGlobalTap = 0;
       return;
     }
 
     if (ay > ax && ay > 70 && dur < 800) {  // vertikales Wischen: Einstellungen
+      lastGlobalTap = 0;
       if (page == P_SETTINGS) {
         if (dyl < 0) {
           if (setPage == 0) setPage = 1;
@@ -2338,6 +2410,7 @@ static void handleTouch(uint32_t now) {
     }
 
     if (ax >= ay && ax > 90 && dur < 800) {  // horizontales Wischen: Augen <-> Quests
+      lastGlobalTap = 0;
       if (page == P_SETTINGS) {
         page = prevMainPage;
       } else {
@@ -2346,21 +2419,35 @@ static void handleTouch(uint32_t now) {
       setPage = 0;
       joyUntil = 0;
       updateBleStateChar();
-    } else if (page == P_QUEST) {
-      if (dur < 450 && moved < 35) handleQuestTap(lxLog, lyLog, now);
+      return;
+    }
+
+    // Doppeltippen irgendwo auf dem Bildschirm -> Aktueller Tag Overlay
+    bool isShortTap = (dur < 450 && moved < 55);
+    if (isShortTap && lastGlobalTap > 0 && t0 >= lastGlobalTap && (t0 - lastGlobalTap) <= 650 && lastTapPage == page) {
+      lastGlobalTap = 0;
+      dayOverlayActive = true;
+      dayOverlayAt = now;
+      joyUntil = 0;
+      return;
+    }
+
+    if (isShortTap) {
+      lastGlobalTap = lastSeen;
+      lastTapPage = page;
+    } else {
+      lastGlobalTap = 0;
+    }
+
+    if (page == P_QUEST) {
+      if (dur < 450 && moved < 55) handleQuestTap(lxLog, lyLog, now);
     } else if (page == P_SETTINGS) {
-      if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
-    } else if (dur < 250 && moved < 30 && page == P_EYES) {
+      if (dur < 450 && moved < 55) handleSettingsTap(lxLog, lyLog, now);
+    } else if (dur < 380 && moved < 45 && page == P_EYES) {
       if (emotionsOn && !lowBattMode) {
-        if (lastTapTime > 0 && (now - lastTapTime) <= 450) {
-          lastTapTime = 0;
-          showExpr(E_LOVE, now, 3800);
-        } else {
-          lastTapTime = now;
-          static const Expr react[] = {E_WINK, E_CURIOUS, E_SURPRISED, E_SPARKLE, E_LAUGH, E_BLUSH};
-          Expr pick = react[random(sizeof(react) / sizeof(react[0]))];
-          showExpr(pick, now, 3200, (lxLog < CX) ? -1 : 1);
-        }
+        static const Expr react[] = {E_WINK, E_CURIOUS, E_SURPRISED, E_SPARKLE, E_LAUGH, E_BLUSH, E_LOVE};
+        Expr pick = react[random(sizeof(react) / sizeof(react[0]))];
+        showExpr(pick, now, 3200, (lxLog < CX) ? -1 : 1);
       }
     }
   }
@@ -2439,11 +2526,14 @@ void loop() {
   handleButton(now);
   handleTouch(now);
 
+  if (dayOverlayActive && (now - dayOverlayAt > 30000)) dayOverlayActive = false;
+
   if (now - lastFrame < 33) return;
   lastFrame = now;
   update(now);
   gfx->fillScreen(COL_BLACK);
   if ((int32_t)(questCelebUntil - now) > 0) drawQuestCelebOverlay(now);
+  else if (dayOverlayActive) drawDayOverlay(now);
   else if (page == P_QUEST) drawQuestPage(now);
   else if (page == P_SETTINGS) drawSettingsPage(now);
   else drawEyesPage(now);
