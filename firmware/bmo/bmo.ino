@@ -5,11 +5,12 @@
 //
 //  Hardware (ESP32-2432S028):
 //   TFT (HSPI): DC=2, CS=15, SCK=14, MOSI=13, MISO=12, BL=21
-//   Touch (XPT2046 bit-bang): CS=33, CLK=25, MOSI=32, MISO=39, IRQ=36
+//   Touch (XPT2046 VSPI): CS=33, CLK=25, MOSI=32, MISO=39, IRQ=36
 //   BOOT-Taste: GPIO 0 (kurz=Augenform, ca. 2s halten=Display-Treiber wechseln & Neustart, >3.5s=180 Grad drehen)
 //   Onboard RGB-LED: 4/16/17 (ausgeschaltet beim Start)
 // ===================================================================
 #include <Arduino_GFX_Library.h>
+#include <SPI.h>
 #include <Preferences.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -39,10 +40,10 @@
 
 static const int16_t W = 320, H = 240;
 static const int16_t CX = 160, CY = 120;
-static const int16_t EYES_Y = 86;
-static const int16_t EYE_DIST = 72;
-static const int16_t MOUTH_Y = 166;
-static const int16_t TILE_W = 104, TILE_H = 78;
+static const int16_t EYES_Y = 88;
+static const int16_t EYE_DIST = 96;
+static const int16_t MOUTH_Y = 128;
+static const int16_t TILE_W = 92, TILE_H = 74;
 
 static Arduino_DataBus *bus = nullptr;
 static Arduino_GFX *gfx = nullptr;
@@ -61,7 +62,7 @@ static bool tileBufOk = false;
 struct Rgb { uint8_t r, g, b; };
 // Klassische BMO-Bildschirmfarben (Mintgruen als Standard)
 static const Rgb PALETTE[] = {
-  {116, 218, 182},  // 0: BMO Mint (Standard)
+  {178, 244, 214},  // 0: BMO Mint (Standard)
   {132, 212, 245},  // 1: Pastell-Blau
   {158, 220, 134},  // 2: Retro-Gruen
   {245, 232, 196},  // 3: Creme
@@ -81,12 +82,12 @@ static const int SHAPE_N = 4;
 static const int MOUTH_N = 7;
 static const int CUSTOM_MOOD_N = 6;
 static const char *SHAPE_NAMES[SHAPE_N] = {"BMO", "Oval", "Kapsel", "Katze"};
-static const char *MOUTH_LABELS[MOUTH_N] = {"BMO-Grins", "BMO-Smile", "Katze", "Zunge", "Staunen", "Flach", "Fleder."};
+static const char *MOUTH_LABELS[MOUTH_N] = {"BMO-Smile", "BMO-Grins", "BMO-Lach", "BMO-Linie", "BMO-Freu", "Katze", "Staunen"};
 static const char *TONE_LABELS[3] = {"Demotiv.", "Lieb", "Gemischt"};
 static const uint8_t BRI_VALS[3] = {75, 155, 255};
 static const char *BRI_LABELS[3] = {"Eco", "Mittel", "Hell"};
 static const char *DRV_LABELS[4] = {"ST7789 IPS", "ILI9341", "ST7789", "ILI IPS"};
-static const char *TFLIP_LABELS[4] = {"Normal", "Flip X", "Flip Y", "Flip XY"};
+static const char *TFLIP_LABELS[8] = {"Normal", "Flip X", "Flip Y", "Flip XY", "Swap", "Sw+X", "Sw+Y", "Sw+XY"};
 
 // ---------------------------------------------------- Doodle Mood Sprites (4-Farben RLE) & Custom Mood-Slots
 static const int DOODLE_N = 28;
@@ -4232,11 +4233,11 @@ static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
 Preferences prefs;
 static uint8_t rotK = 1;        // 1 oder 3 (Querformat 320x240)
 static uint8_t drvMode = 0;     // 0=ST7789 IPS, 1=ILI9341, 2=ST7789, 3=ILI9341 IPS
-static uint8_t touchFlip = 0;   // 0..3: bit0=Flip X, bit1=Flip Y
+static uint8_t touchFlip = 0;   // 0..7: bit0=Flip X, bit1=Flip Y, bit2=Swap XY
 static uint8_t briLevel = 2;    // 0=Eco, 1=Mittel, 2=Hell
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 0;
 static uint8_t moodIdx = 0, dndMode = 0;  // dndMode: 0=Bitte nicht stoeren, 1=Ansprechbar
-static uint32_t customCol = 0x74DAB6;
+static uint32_t customCol = 0xB2F4D6;
 static uint8_t page = P_EYES, prevMainPage = P_EYES, setPage = 0, moodSub = 0;
 static const int MAIN_PAGE_N = 6;  // Augen, Moods, Quests, Kalender, Uhr, Spruch
 
@@ -4858,32 +4859,32 @@ static void drawBMOPupilDot(int px, int py, int r, uint16_t bgCol) {
 }
 
 static void drawBMOBaseEye(int ex, int ey, uint16_t ink, uint16_t bgCol, float ps) {
-  int px = ex + (int)(gx * 0.28f), py = ey + (int)(gy * 0.28f);
+  int px = ex + (int)(gx * 0.25f), py = ey + (int)(gy * 0.25f);
   switch (eyeShape) {
     case 1: {  // Oval
-      int rx = sc(16, ps), ry = sc(23, ps);
-      fEll(ex, ey, rx, ry, ink);
-      drawBMOPupilDot(px - sc(4, ps), py - sc(6, ps), max(2, sc(4, ps)), bgCol);
+      int rx = sc(7, ps), ry = sc(12, ps);
+      fEll(px, py, rx, ry, ink);
+      drawBMOPupilDot(px - 2, py - 3, 2, bgCol);
       break;
     }
     case 2: {  // Kapsel
-      int rx = sc(14, ps), ry = sc(23, ps);
-      fRect(ex - rx, ey - ry + rx, ex + rx, ey + ry - rx, ink);
-      fCirc(ex, ey - ry + rx, rx, ink);
-      fCirc(ex, ey + ry - rx, rx, ink);
-      drawBMOPupilDot(px - sc(4, ps), py - sc(6, ps), max(2, sc(4, ps)), bgCol);
+      int rx = sc(5, ps), ry = sc(11, ps);
+      fRect(px - rx, py - ry + rx, px + rx, py + ry - rx, ink);
+      fCirc(px, py - ry + rx, rx, ink);
+      fCirc(px, py + ry - rx, rx, ink);
+      drawBMOPupilDot(px - 2, py - 3, 2, bgCol);
       break;
     }
     case 3: {  // Katze
-      int rx = sc(17, ps), ry = sc(22, ps);
-      fEll(ex, ey, rx, ry, ink);
-      fEll(ex + (int)(gx * 0.12f), ey, max(2, sc(4, ps)), max(6, sc(16, ps)), bgCol);
+      int rx = sc(8, ps), ry = sc(10, ps);
+      fEll(px, py, rx, ry, ink);
+      fEll(px + (int)(gx * 0.1f), py, 2, 7, bgCol);
       break;
     }
-    default: {  // Klassisches BMO Punkt-Auge (leicht stehendes Mini-Oval wie in Adventure Time)
-      int rx = sc(13, ps), ry = sc(15, ps);
+    default: {  // Klassisches BMO Mini-Oval-Auge (exakt wie in Adventure Time)
+      int rx = sc(6, ps), ry = sc(9, ps);
       fEll(px, py, rx, ry, ink);
-      drawBMOPupilDot(px - sc(4, ps), py - sc(5, ps), max(2, sc(3, ps)), bgCol);
+      drawBMOPupilDot(px - 2, py - 3, 2, bgCol);
       break;
     }
   }
@@ -4896,156 +4897,168 @@ static void drawBMOEye(int side, int ex, int ey, uint32_t now, uint16_t ink, uin
       drawBMOBaseEye(ex, ey, ink, bgCol, ps);
       break;
     case E_HAPPY:
-      fArc(ex, ey + 6, 20, 16, 1.12f * PI, 1.88f * PI, 6, ink);
+      fArc(ex, ey + 4, 11, 8, 1.12f * PI, 1.88f * PI, 3, ink);
       break;
     case E_SQUINT: {
-      int a = ex + side * 14, tip = ex - side * 12;
-      fLine(a, ey - 14, tip, ey, 6, ink);
-      fLine(tip, ey, a, ey + 14, 6, ink);
+      int a = ex + side * 9, tip = ex - side * 8;
+      fLine(a, ey - 8, tip, ey, 3, ink);
+      fLine(tip, ey, a, ey + 8, 3, ink);
       break;
     }
     case E_STAR:
-      fStar(ex, ey, 22.0f + 2.0f * sinf(now / 180.0f), ink);
-      fStar(ex, ey, 7.0f, COL_WHITE);
+      fStar(ex, ey, 13.0f + 1.5f * sinf(now / 180.0f), ink);
+      fStar(ex, ey, 4.0f, COL_WHITE);
       break;
     case E_SPIRAL: {
       float ph = now * 0.005f;
-      for (int i = 0; i < 65; i++) {
-        float a = ph + i * 0.24f;
-        float r = 1.5f + i * 0.28f;
-        fCirc(ex + (int)(cosf(a) * r), ey + (int)(sinf(a) * r), 2, ink);
+      for (int i = 0; i < 42; i++) {
+        float a = ph + i * 0.28f;
+        float r = 1.0f + i * 0.26f;
+        fCirc(ex + (int)(cosf(a) * r), ey + (int)(sinf(a) * r), 1, ink);
       }
       break;
     }
     case E_CROSS:
-      fLine(ex - 13, ey - 13, ex + 13, ey + 13, 6, ink);
-      fLine(ex - 13, ey + 13, ex + 13, ey - 13, 6, ink);
+      fLine(ex - 8, ey - 8, ex + 8, ey + 8, 3, ink);
+      fLine(ex - 8, ey + 8, ex + 8, ey - 8, 3, ink);
       break;
     case E_SURPRISED: {
-      int rx = 20, ry = 23;
+      int rx = 12, ry = 14;
       fEll(ex, ey, rx, ry, ink);
-      fEll(ex, ey, rx - 5, ry - 5, COL_WHITE);
-      fCirc(ex + (int)(gx * 0.2f), ey + (int)(gy * 0.2f), 6, ink);
-      fArc(ex, ey - 28, 14, 5, 1.15f * PI, 1.85f * PI, 4, ink);
+      fEll(ex, ey, rx - 3, ry - 3, COL_WHITE);
+      fCirc(ex + (int)(gx * 0.15f), ey + (int)(gy * 0.15f), 4, ink);
+      fArc(ex, ey - 17, 9, 4, 1.15f * PI, 1.85f * PI, 3, ink);
       break;
     }
     case E_SKEPTIC:
       if (side == skepSide) {
-        fLine(ex - 16, ey - 4, ex + 16, ey - 4, 6, ink);
-        fEll(ex, ey + 5, 12, 8, ink);
+        fLine(ex - 10, ey - 2, ex + 10, ey - 2, 3, ink);
+        fEll(ex, ey + 3, 7, 5, ink);
       } else {
         drawBMOBaseEye(ex, ey, ink, bgCol, ps);
       }
       break;
     case E_SLEEPY:
-      fLine(ex - 16, ey + 2, ex + 16, ey + 2, 6, ink);
+      fLine(ex - 10, ey + 1, ex + 10, ey + 1, 3, ink);
       if (side == 1) {
-        int zy = ey - 16 - (int)((now / 55) % 14);
-        gOut->setTextSize(2);
+        int zy = ey - 10 - (int)((now / 55) % 10);
+        gOut->setTextSize(1);
         gOut->setTextColor(ink);
-        gOut->setCursor(ex + 18, zy);
+        gOut->setCursor(ex + 12, zy);
         gOut->print("z");
       }
       break;
     case E_ANGRY: {
-      drawBMOBaseEye(ex, ey + 3, ink, bgCol, ps);
-      int outer = ex + side * 18, inner = ex - side * 18;
-      fLine(outer, ey - 24, inner, ey - 12, 6, ink);
+      drawBMOBaseEye(ex, ey + 2, ink, bgCol, ps);
+      int outer = ex + side * 11, inner = ex - side * 11;
+      fLine(outer, ey - 14, inner, ey - 7, 3, ink);
       break;
     }
     case E_SAD: {
       drawBMOBaseEye(ex, ey + 2, ink, bgCol, ps);
-      int outer = ex + side * 18, inner = ex - side * 18;
-      fLine(outer, ey - 14, inner, ey - 24, 5, ink);
-      int ty2 = ey + 14 + (int)((now / 30) % 24);
-      fEll(ex + side * 12, ty2, 4, 6, gfx->color565(65, 155, 245));
+      int outer = ex + side * 11, inner = ex - side * 11;
+      fLine(outer, ey - 8, inner, ey - 14, 3, ink);
+      int ty2 = ey + 8 + (int)((now / 35) % 12);
+      fEll(ex + side * 8, ty2, 3, 4, gfx->color565(65, 155, 245));
       break;
     }
     case E_LOVE: {
-      float hs = 19.0f + 2.0f * sinf(now / 160.0f);
+      float hs = 12.0f + 1.5f * sinf(now / 160.0f);
       fHeart(ex, ey, hs, gfx->color565(240, 72, 122));
       break;
     }
     case E_WINK:
-      if (side == skepSide) fArc(ex, ey + 6, 18, 13, 1.12f * PI, 1.88f * PI, 6, ink);
+      if (side == skepSide) fArc(ex, ey + 4, 11, 8, 1.12f * PI, 1.88f * PI, 3, ink);
       else drawBMOBaseEye(ex, ey, ink, bgCol, 1.05f);
       break;
     case E_BLUSH:
       drawBMOBaseEye(ex, ey, ink, bgCol, 0.96f);
       if (side == 1) {
-        int dy = (int)(2.0f * sinf(now / 150.0f));
+        int dy = (int)(1.5f * sinf(now / 150.0f));
         uint16_t drop = gfx->color565(75, 175, 245);
-        int dx = ex + 26, dy0 = ey - 14 + dy;
-        fCirc(dx, dy0 + 5, 4, drop);
-        fTri(dx - 4, dy0 + 4, dx + 4, dy0 + 4, dx, dy0 - 5, drop);
+        int dx = ex + 16, dy0 = ey - 10 + dy;
+        fCirc(dx, dy0 + 3, 3, drop);
+        fTri(dx - 3, dy0 + 2, dx + 3, dy0 + 2, dx, dy0 - 4, drop);
       }
       break;
     case E_CURIOUS:
       if (side == skepSide) {
-        drawBMOBaseEye(ex, ey - 2, ink, bgCol, 1.12f);
-        fArc(ex, ey - 28, 14, 5, 1.15f * PI, 1.85f * PI, 4, ink);
+        drawBMOBaseEye(ex, ey - 1, ink, bgCol, 1.15f);
+        fArc(ex, ey - 16, 9, 4, 1.15f * PI, 1.85f * PI, 3, ink);
       } else {
-        drawBMOBaseEye(ex, ey + 2, ink, bgCol, 0.84f);
-        fLine(ex - 12, ey - 22, ex + 12, ey - 22, 4, ink);
+        drawBMOBaseEye(ex, ey + 1, ink, bgCol, 0.85f);
+        fLine(ex - 8, ey - 13, ex + 8, ey - 13, 3, ink);
       }
       break;
-    case E_LAUGH: {
-      int bob = (int)(2.0f * sinf(now / 70.0f));
-      fArc(ex, ey + 6 + bob, 19, 15, 1.15f * PI, 1.85f * PI, 6, ink);
+    case E_LAUGH: {  // Wie Bild 3: klassische kleine BMO Punkt-Augen mit leichtem Huepfer
+      int bob = (int)roundf(1.5f * sinf(now / 90.0f));
+      drawBMOBaseEye(ex, ey + bob, ink, bgCol, 1.0f);
       break;
     }
-    case E_SPARKLE: {
-      drawBMOBaseEye(ex, ey, ink, bgCol, 1.05f);
-      int sp = 6 + (int)(2.0f * sinf(now / 120.0f + side));
-      fSparkle4(ex - 6, ey - 6, sp, COL_WHITE);
+    case E_SPARKLE: {  // Wie Bild 5: suesse geschlossene Bogen-Augen mit kleinem Punkt
+      fArc(ex, ey + 3, 9, 6, 1.12f * PI, 1.88f * PI, 3, ink);
+      fCirc(ex, ey - 1, 3, ink);
       break;
     }
     default: break;
   }
 }
 
-// Klassischer Adventure-Time BMO offener Mund (D-Form mit weissen Zaehnen & Zunge)
+// Klassischer Adventure-Time BMO offener Lach-Mund (Bild 3: D-Form, weisse Zaehne, gruene Zunge)
 static void drawBMOOpenMouth(int mx, int my, int hw, int hh, uint16_t ink) {
-  uint16_t inside = gfx->color565(24, 68, 58);
-  uint16_t tongue = gfx->color565(242, 118, 142);
-  fEll(mx, my - 2, hw, hh, inside);
-  fRect(mx - hw - 2, my - hh - 4, mx + hw + 2, my - 3, bmoScreenCol());
-  // Weisse Zaehne oben + rosa Zunge unten
-  fRect(mx - hw + 7, my - 2, mx + hw - 7, my + 4, COL_WHITE);
-  fEll(mx, my + hh - 10, max(6, hw / 2), max(4, hh / 4), tongue);
-  // Kraeftiger BMO Umriss
-  fLine(mx - hw, my - 2, mx + hw, my - 2, 4, ink);
-  fArc(mx, my - 2, hw, hh, 0.0f, PI, 4, ink);
+  uint16_t inside = gfx->color565(12, 138, 92);
+  uint16_t tongue = gfx->color565(82, 212, 152);
+  fEll(mx, my + 2, hw, hh, inside);
+  fRect(mx - hw - 3, my - hh - 4, mx + hw + 3, my - 1, bmoScreenCol());
+  // Weisse Zaehne oben + hellgruene Zunge unten
+  fRect(mx - hw + 5, my, mx + hw - 5, my + 6, COL_WHITE);
+  fEll(mx - 4, my + hh - 6, max(8, hw / 2 + 2), max(5, hh / 3), tongue);
+  // Kraeftiger BMO Umriss sauber oben drueber
+  fLine(mx - hw, my, mx + hw, my, 3, ink);
+  fArc(mx, my + 1, hw, hh, 0.0f, PI, 3, ink);
+}
+
+// Kompakter froehlicher Gruen-Mund (Bild 5)
+static void drawBMOBeanMouth(int mx, int my, uint16_t ink) {
+  uint16_t inside = gfx->color565(24, 140, 86);
+  uint16_t tongue = gfx->color565(112, 214, 132);
+  int hw = 17, hh = 15;
+  fEll(mx, my, hw, hh, inside);
+  fRect(mx - hw - 2, my - hh - 3, mx + hw + 2, my - 2, bmoScreenCol());
+  fEll(mx, my + hh - 5, 10, 5, tongue);
+  fCirc(mx, my - 2, 5, bmoScreenCol());
+  fLine(mx - hw, my, mx - 5, my - 1, 3, ink);
+  fLine(mx + 5, my - 1, mx + hw, my, 3, ink);
+  fArc(mx, my, 5, 3, 0.1f * PI, 0.9f * PI, 3, ink);
+  fArc(mx, my, hw, hh, 0.0f, PI, 3, ink);
 }
 
 static void drawBMOMouthIdx(int idx, int mx, int my, uint16_t ink) {
-  uint16_t pink = gfx->color565(242, 112, 142);
   switch (idx) {
-    case 0:  // Klassisches BMO-Grinsen (D-Mund mit Zaehnen & Zunge)
-      drawBMOOpenMouth(mx, my + 2, 28, 22, ink);
+    case 0:  // BMO-Smile (Standard wie Bild 1: feiner zarter Laechel-Bogen)
+      fArc(mx, my - 4, 18, 10, 0.16f * PI, 0.84f * PI, 3, ink);
       break;
-    case 1:  // BMO-Smile
-      fArc(mx, my - 4, 24, 14, 0.12f * PI, 0.88f * PI, 5, ink);
+    case 1:  // BMO-Grins (wie Bild 2: breites feines Laecheln mit Baeckchen-Falten)
+      fArc(mx, my - 6, 28, 12, 0.14f * PI, 0.86f * PI, 3, ink);
+      fArc(mx - 28, my + 2, 5, 7, -0.35f * PI, 0.35f * PI, 2, ink);
+      fArc(mx + 28, my + 2, 5, 7, 0.65f * PI, 1.35f * PI, 2, ink);
       break;
-    case 2:  // Katze (:3)
-      fArc(mx - 12, my - 2, 12, 10, 0.05f * PI, 0.95f * PI, 5, ink);
-      fArc(mx + 12, my - 2, 12, 10, 0.05f * PI, 0.95f * PI, 5, ink);
+    case 2:  // BMO-Lach (wie Bild 3: offener gruener D-Mund mit Zaehnen & Zunge)
+      drawBMOOpenMouth(mx, my - 2, 30, 24, ink);
       break;
-    case 3:  // Zunge raus
-      fEll(mx + 10, my + 12, 9, 12, pink);
-      fArc(mx, my - 4, 24, 14, 0.10f * PI, 0.90f * PI, 5, ink);
+    case 3:  // BMO-Linie (wie Bild 4: ruhige gerade Linie)
+      fLine(mx - 14, my + 2, mx + 14, my + 2, 3, ink);
       break;
-    case 4:  // Staunen (o)
-      fEll(mx, my + 4, 12, 14, ink);
-      fEll(mx, my + 4, 6, 8, bmoScreenCol());
+    case 4:  // BMO-Freu (wie Bild 5: kleiner offener gruener Mund)
+      drawBMOBeanMouth(mx, my + 4, ink);
       break;
-    case 5:  // Flach
-      fLine(mx - 22, my + 2, mx + 22, my + 2, 5, ink);
+    case 5:  // Katze (:3)
+      fArc(mx - 8, my, 8, 6, 0.08f * PI, 0.92f * PI, 3, ink);
+      fArc(mx + 8, my, 8, 6, 0.08f * PI, 0.92f * PI, 3, ink);
       break;
-    default: // Fledermaus
-      fArc(mx, my - 4, 26, 14, 0.10f * PI, 0.90f * PI, 5, ink);
-      fTri(mx - 16, my + 5, mx - 8, my + 7, mx - 12, my + 17, COL_WHITE);
-      fTri(mx + 16, my + 5, mx + 8, my + 7, mx + 12, my + 17, COL_WHITE);
+    default: // Staunen (o)
+      fEll(mx, my + 4, 8, 10, ink);
+      fEll(mx, my + 4, 4, 5, bmoScreenCol());
       break;
   }
 }
@@ -5055,37 +5068,43 @@ static void drawBMOMouthFor(int mx, int my, uint16_t ink) {
     case E_SQUINT:
     case E_SPIRAL:
     case E_CROSS: {
-      int xs[5] = {-24, -12, 0, 12, 24}, ys[5] = {4, -3, 4, -3, 4};
-      for (int i = 0; i < 4; i++) fLine(mx + xs[i], my + ys[i], mx + xs[i + 1], my + ys[i + 1], 5, ink);
+      int xs[5] = {-18, -9, 0, 9, 18}, ys[5] = {3, -2, 3, -2, 3};
+      for (int i = 0; i < 4; i++) fLine(mx + xs[i], my + ys[i], mx + xs[i + 1], my + ys[i + 1], 3, ink);
       break;
     }
     case E_STAR:
     case E_LAUGH:
     case E_LOVE:
-      drawBMOOpenMouth(mx, my + 2, 30, 24, ink);
+      drawBMOOpenMouth(mx, my - 2, 30, 24, ink);
+      break;
+    case E_HAPPY:
+      drawBMOMouthIdx(1, mx, my, ink);
+      break;
+    case E_SPARKLE:
+      drawBMOBeanMouth(mx, my + 4, ink);
       break;
     case E_SURPRISED:
-      fEll(mx, my + 5, 13, 15, ink);
-      fEll(mx, my + 5, 7, 9, gfx->color565(242, 118, 142));
+      fEll(mx, my + 4, 10, 12, ink);
+      fEll(mx, my + 4, 5, 6, gfx->color565(242, 118, 142));
       break;
     case E_SKEPTIC:
-      fLine(mx - 20, my + 4, mx + 20, my - 2, 5, ink);
+      fLine(mx - 16, my + 3, mx + 16, my - 2, 3, ink);
       break;
     case E_SLEEPY:
-      fEll(mx, my + 4, 9, 8, ink);
-      fEll(mx, my + 4, 4, 4, bmoScreenCol());
+      fEll(mx, my + 3, 7, 6, ink);
+      fEll(mx, my + 3, 3, 3, bmoScreenCol());
       break;
     case E_CURIOUS:
-      fEll(mx, my + 4, 8, 7, ink);
-      fEll(mx, my + 4, 3, 3, bmoScreenCol());
+      fEll(mx, my + 3, 6, 5, ink);
+      fEll(mx, my + 3, 2, 2, bmoScreenCol());
       break;
     case E_BLUSH:
-      fArc(mx - 10, my, 10, 8, 0.05f * PI, 0.95f * PI, 4, ink);
-      fArc(mx + 10, my, 10, 8, 0.05f * PI, 0.95f * PI, 4, ink);
+      fArc(mx - 8, my, 8, 6, 0.08f * PI, 0.92f * PI, 3, ink);
+      fArc(mx + 8, my, 8, 6, 0.08f * PI, 0.92f * PI, 3, ink);
       break;
     case E_ANGRY:
     case E_SAD:
-      fArc(mx, my + 14, 24, 12, 1.15f * PI, 1.85f * PI, 5, ink);
+      fArc(mx, my + 12, 18, 9, 1.15f * PI, 1.85f * PI, 3, ink);
       break;
     default:
       drawBMOMouthIdx(mouthSel, mx, my, ink);
@@ -5144,7 +5163,7 @@ static Expr pickExpr() {
     E_HAPPY, E_SURPRISED, E_SKEPTIC, E_SQUINT, E_STAR, E_SLEEPY, E_SPIRAL, E_CROSS,
     E_ANGRY, E_SAD, E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE
   };
-  static const uint8_t w[] = {16, 8, 8, 5, 6, 5, 3, 2, 3, 3, 8, 8, 6, 7, 6, 6};
+  static const uint8_t w[] = {20, 6, 6, 4, 4, 4, 2, 2, 2, 2, 6, 6, 5, 5, 24, 12};
   static const int N = sizeof(list) / sizeof(list[0]);
   int r = random(100), acc = 0;
   for (int i = 0; i < N; i++) {
@@ -5208,10 +5227,10 @@ static void update(uint32_t now) {
     startBlink(now);
   }
 
-  float maxGx = 18.0f;
+  float maxGx = 14.0f;
   if (touching && page == P_EYES) {
-    tx = constrain((lxLog - CX) / 6, -(int)maxGx, (int)maxGx);
-    ty = constrain((lyLog - CY) / 8, -10, 10);
+    tx = constrain((lxLog - CX) / 8, -(int)maxGx, (int)maxGx);
+    ty = constrain((lyLog - CY) / 10, -8, 8);
     gx += (tx - gx) * 0.25f;
     gy += (ty - gy) * 0.25f;
   } else {
@@ -5220,10 +5239,10 @@ static void update(uint32_t now) {
       float ntx = 0, nty = 0;
       int mode = random(100);
       if (mode < 34) { ntx = 0; nty = 0; }
-      else if (mode < 60) { ntx = -(float)random(10, (int)maxGx + 1); nty = (float)random(-6, 7); }
-      else if (mode < 86) { ntx = (float)random(10, (int)maxGx + 1); nty = (float)random(-6, 7); }
-      else { ntx = (float)random(-12, 13); nty = (float)random(-8, 9); }
-      if (fabsf(ntx - tx) > 12 && !blinking && blinkable(cur) && random(100) < 35) startBlink(now);
+      else if (mode < 60) { ntx = -(float)random(6, (int)maxGx + 1); nty = (float)random(-5, 6); }
+      else if (mode < 86) { ntx = (float)random(6, (int)maxGx + 1); nty = (float)random(-5, 6); }
+      else { ntx = (float)random(-10, 11); nty = (float)random(-6, 7); }
+      if (fabsf(ntx - tx) > 10 && !blinking && blinkable(cur) && random(100) < 35) startBlink(now);
       tx = ntx; ty = nty;
     }
     gx += (tx - gx) * 0.14f;
@@ -5236,20 +5255,20 @@ static uint8_t lastAccDrawn = 255;
 
 static void renderEyeTile(int side, int screenX, int screenY, uint32_t now, uint16_t bgCol, uint16_t ink) {
   int cxTile = TILE_W / 2 + (int)gx;
-  int cyTile = 34 + (int)gy;
+  int cyTile = 38 + (int)gy;
   bool showCheeks = (cur == E_HAPPY || cur == E_LOVE || cur == E_LAUGH || cur == E_BLUSH || cur == E_WINK);
   uint16_t cheekCol = gfx->color565(242, 122, 148);
   if (tileBufOk) {
     gOut = tileBuf;
     tileBuf->fillScreen(bgCol);
-    if (showCheeks) fEll(cxTile, cyTile + 26, 13, 6, cheekCol);
+    if (showCheeks) fEll(cxTile, cyTile + 18, 10, 5, cheekCol);
     if (lid < 0.22f && blinkable(cur)) {
-      fLine(cxTile - 16, cyTile + 2, cxTile + 16, cyTile + 2, 5, ink);  // klassischer BMO Blinzel-Strich
+      fLine(cxTile - 10, cyTile + 1, cxTile + 10, cyTile + 1, 3, ink);  // klassischer BMO Blinzel-Strich
     } else {
       drawBMOEye(side, cxTile, cyTile, now, ink, bgCol);
       if (lid < 0.98f && blinkable(cur)) {
-        int closeH = (int)((1.0f - lid) * 24.0f);
-        fRect(cxTile - 26, cyTile - 28, cxTile + 26, cyTile - 28 + closeH, bgCol);
+        int closeH = (int)((1.0f - lid) * 20.0f);
+        fRect(cxTile - 18, cyTile - 20, cxTile + 18, cyTile - 20 + closeH, bgCol);
       }
     }
     gOut = gfx;
@@ -5257,9 +5276,9 @@ static void renderEyeTile(int side, int screenX, int screenY, uint32_t now, uint
   } else {
     gOut = gfx;
     fRect(screenX, screenY, screenX + TILE_W - 1, screenY + TILE_H - 1, bgCol);
-    if (showCheeks) fEll(screenX + cxTile, screenY + cyTile + 26, 13, 6, cheekCol);
+    if (showCheeks) fEll(screenX + cxTile, screenY + cyTile + 18, 10, 5, cheekCol);
     if (lid < 0.22f && blinkable(cur)) {
-      fLine(screenX + cxTile - 16, screenY + cyTile + 2, screenX + cxTile + 16, screenY + cyTile + 2, 5, ink);
+      fLine(screenX + cxTile - 10, screenY + cyTile + 1, screenX + cxTile + 10, screenY + cyTile + 1, 3, ink);
     } else {
       drawBMOEye(side, screenX + cxTile, screenY + cyTile, now, ink, bgCol);
     }
@@ -5269,7 +5288,7 @@ static void renderEyeTile(int side, int screenX, int screenY, uint32_t now, uint
 static void renderMouthTile(uint32_t now, uint16_t bgCol, uint16_t ink) {
   (void)now;
   int mx0 = CX - TILE_W / 2;
-  int my0 = 132;
+  int my0 = 102;
   int mcx = TILE_W / 2 + (int)(gx * 0.55f);
   int mcy = (MOUTH_Y - my0) + (int)(gy * 0.45f);
 
@@ -5301,8 +5320,8 @@ static void drawEyesPage(uint32_t now, bool fullReset) {
     lastEyesBgDrawn = bgCol;
     lastAccDrawn = accIdx;
   }
-  renderEyeTile(-1, CX - EYE_DIST - TILE_W / 2, EYES_Y - 34, now, bgCol, ink);
-  renderEyeTile(+1, CX + EYE_DIST - TILE_W / 2, EYES_Y - 34, now, bgCol, ink);
+  renderEyeTile(-1, CX - EYE_DIST - TILE_W / 2, EYES_Y - 38, now, bgCol, ink);
+  renderEyeTile(+1, CX + EYE_DIST - TILE_W / 2, EYES_Y - 38, now, bgCol, ink);
   renderMouthTile(now, bgCol, ink);
 }
 
@@ -6115,7 +6134,7 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     prefs.putUChar("drv", drvMode);
     delay(150); ESP.restart();
   } else if (k == "tflip") {
-    touchFlip = (uint8_t)constrain((int)v.toInt(), 0, 3);
+    touchFlip = (uint8_t)constrain((int)v.toInt(), 0, 7);
     prefs.putUChar("tflp", touchFlip);
   } else if (k == "evclear") {
     clearDayEvents(true, true);
@@ -6307,73 +6326,57 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
       drvMode = (uint8_t)((drvMode + 1) % 4); prefs.putUChar("drv", drvMode);
       delay(120); ESP.restart();
     } else if (hitRect(x, y, 166, 126, 138, 40)) {
-      touchFlip = (uint8_t)((touchFlip + 1) % 4); prefs.putUChar("tflp", touchFlip);
+      touchFlip = (uint8_t)((touchFlip + 1) % 8); prefs.putUChar("tflp", touchFlip);
     } else if (hitRect(x, y, 60, 174, 200, 36)) { setPage = 0; }
   }
   pageDirty = true;
 }
 
-// ---------------------------------------------------- XPT2046 Touch (bit-bang SPI auf HSPI-unabhaengigen Pins)
-static uint16_t xptTransfer(uint8_t cmd) {
-  uint8_t out = cmd;
-  for (int i = 0; i < 8; i++) {
-    digitalWrite(TOUCH_MOSI, (out & 0x80) ? HIGH : LOW);
-    out <<= 1;
-    digitalWrite(TOUCH_CLK, HIGH);
-    delayMicroseconds(1);
-    digitalWrite(TOUCH_CLK, LOW);
-    delayMicroseconds(1);
-  }
-  uint16_t val = 0;
-  for (int i = 0; i < 12; i++) {
-    digitalWrite(TOUCH_CLK, HIGH);
-    delayMicroseconds(1);
-    val = (uint16_t)((val << 1) | (digitalRead(TOUCH_MISO) ? 1 : 0));
-    digitalWrite(TOUCH_CLK, LOW);
-    delayMicroseconds(1);
-  }
-  for (int i = 0; i < 4; i++) {
-    digitalWrite(TOUCH_CLK, HIGH); delayMicroseconds(1);
-    digitalWrite(TOUCH_CLK, LOW); delayMicroseconds(1);
-  }
-  return val;
-}
+// ---------------------------------------------------- XPT2046 Touch (Hardware VSPI auf CYD-Pins 33/25/32/39)
+static SPIClass touchSPI(VSPI);
+static const SPISettings XPT_SPI_SET(2000000, MSBFIRST, SPI_MODE0);
 
-static uint16_t median5(uint16_t a[5]) {
-  for (int i = 0; i < 4; i++) {
-    for (int j = i + 1; j < 5; j++) {
-      if (a[j] < a[i]) { uint16_t t = a[i]; a[i] = a[j]; a[j] = t; }
-    }
-  }
-  return a[2];
+static int16_t besttwoavg(int16_t x, int16_t y, int16_t z) {
+  int16_t da = (x > y) ? (x - y) : (y - x);
+  int16_t db = (x > z) ? (x - z) : (z - x);
+  int16_t dc = (z > y) ? (z - y) : (y - z);
+  if (da <= db && da <= dc) return (x + y) >> 1;
+  if (db <= da && db <= dc) return (x + z) >> 1;
+  return (y + z) >> 1;
 }
 
 static bool readTouchXY(int &lx, int &ly) {
+  int16_t data[6];
+  touchSPI.beginTransaction(XPT_SPI_SET);
   digitalWrite(TOUCH_CS, LOW);
-  delayMicroseconds(2);
-  xptTransfer(0xB1);  // Wakeup / Z1
-  uint16_t z1 = xptTransfer(0xB1);
-  uint16_t z2 = xptTransfer(0xC1);
+  touchSPI.transfer(0xB1);
+  int16_t z1 = (int16_t)(touchSPI.transfer16(0xC1) >> 3);
+  int16_t z2 = (int16_t)(touchSPI.transfer16(0x91) >> 3);
   int z = (int)z1 + 4095 - (int)z2;
-  if (z < 320 || z > 3950) {
-    xptTransfer(0x80);
+  if (z < 180 || (z1 >= 4090 && z2 >= 4090)) {
+    touchSPI.transfer16(0x8000);
     digitalWrite(TOUCH_CS, HIGH);
+    touchSPI.endTransaction();
     return false;
   }
-  uint16_t xs[5], ys[5];
-  for (int i = 0; i < 5; i++) {
-    xs[i] = xptTransfer(0xD1);
-    ys[i] = xptTransfer(0x91);
-  }
-  xptTransfer(0x80);  // Power-down mit aktivem PENIRQ
+  touchSPI.transfer16(0x91);  // Dummy-Sample nach Kanalwechsel
+  data[0] = (int16_t)(touchSPI.transfer16(0xD1) >> 3);
+  data[1] = (int16_t)(touchSPI.transfer16(0x91) >> 3);
+  data[2] = (int16_t)(touchSPI.transfer16(0xD1) >> 3);
+  data[3] = (int16_t)(touchSPI.transfer16(0x91) >> 3);
+  data[4] = (int16_t)(touchSPI.transfer16(0xD0) >> 3);
+  data[5] = (int16_t)(touchSPI.transfer16(0x00) >> 3);
   digitalWrite(TOUCH_CS, HIGH);
+  touchSPI.endTransaction();
 
-  int rx = (int)median5(xs);
-  int ry = (int)median5(ys);
-  if (rx < 100 || rx > 3980 || ry < 100 || ry > 3980) return false;
-  // CYD Querformat: Rohachse Y -> Breite 320, Rohachse X -> Hoehe 240
-  int sx = (int)map(ry, 260, 3800, 0, W - 1);
-  int sy = (int)map(rx, 240, 3780, 0, H - 1);
+  int rawX = (int)besttwoavg(data[0], data[2], data[4]);
+  int rawY = (int)besttwoavg(data[1], data[3], data[5]);
+  if ((rawX == 0 && rawY == 0) || (rawX >= 4090 && rawY >= 4090)) return false;
+
+  int rx = (touchFlip & 4) ? rawY : rawX;
+  int ry = (touchFlip & 4) ? rawX : rawY;
+  int sx = (int)map(rx, 200, 3800, 0, W - 1);
+  int sy = (int)map(ry, 240, 3800, 0, H - 1);
   sx = constrain(sx, 0, (int)W - 1);
   sy = constrain(sy, 0, (int)H - 1);
   if (rotK == 3) { sx = W - 1 - sx; sy = H - 1 - sy; }
@@ -6397,7 +6400,7 @@ static void handleTouch(uint32_t now) {
     lxLog = txNow;
     lyLog = tyNow;
   }
-  bool pressed = (lastSeen > 0) && ((now - lastSeen) < 40);
+  bool pressed = (lastSeen > 0) && ((now - lastSeen) < 65);
 
   if (pressed) {
     if (!down) { down = true; t0 = now; sx = lxLog; sy = lyLog; }
@@ -6444,7 +6447,7 @@ static void handleTouch(uint32_t now) {
       return;
     }
 
-    if (ay > ax && ay > 48 && dur < 800) {  // vertikales Wischen (auf 240px Hoehe kompakter!)
+    if (ay > ax && ay > 38 && dur < 1000) {  // vertikales Wischen (auf 240px Hoehe kompakter!)
       lastGlobalTap = 0;
       if (page == P_MOOD) {
         moodSub = (moodSub == 0) ? 1 : 0;
@@ -6464,7 +6467,7 @@ static void handleTouch(uint32_t now) {
       return;
     }
 
-    if (ax >= ay && ax > 60 && dur < 800) {  // horizontales Wischen: Hauptseiten
+    if (ax >= ay && ax > 45 && dur < 1000) {  // horizontales Wischen: Hauptseiten
       lastGlobalTap = 0;
       if (page == P_SETTINGS) page = prevMainPage;
       else page = (uint8_t)((page + (dxl < 0 ? 1 : MAIN_PAGE_N - 1)) % MAIN_PAGE_N);
@@ -6575,24 +6578,21 @@ void setup() {
   pinMode(LED_B, OUTPUT); digitalWrite(LED_B, HIGH);
   pinMode(BOOT_PIN, INPUT_PULLUP);
 
-  // XPT2046 Touch Pins + PENIRQ initialisieren
+  // XPT2046 Touch (Hardware VSPI)
+  touchSPI.begin(TOUCH_CLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS);
   pinMode(TOUCH_CS, OUTPUT); digitalWrite(TOUCH_CS, HIGH);
-  pinMode(TOUCH_CLK, OUTPUT); digitalWrite(TOUCH_CLK, LOW);
-  pinMode(TOUCH_MOSI, OUTPUT); digitalWrite(TOUCH_MOSI, LOW);
-  pinMode(TOUCH_MISO, INPUT);
   pinMode(TOUCH_IRQ, INPUT);
-  digitalWrite(TOUCH_CS, LOW); xptTransfer(0x80); digitalWrite(TOUCH_CS, HIGH);
 
   prefs.begin("bmo", false);
   rotK = prefs.getUChar("rot", 1);
   if (rotK != 1 && rotK != 3) rotK = 1;
   drvMode = prefs.getUChar("drv", 0) % 4;
-  touchFlip = prefs.getUChar("tflp", 0) % 4;
+  touchFlip = prefs.getUChar("tflp", 0) % 8;
   briLevel = (uint8_t)constrain((int)prefs.getUChar("bri", 2), 0, 2);
   loadQuestState();
   colIdx = prefs.getUChar("col", 0);
   if (colIdx > PAL_N && !isSpecColUnlocked(colIdx)) colIdx = 0;
-  customCol = prefs.getUInt("ccol", 0x74DAB6);
+  customCol = prefs.getUInt("ccol", 0xB2F4D6);
   eyeShape = prefs.getUChar("shape", 0) % SHAPE_N;
   mouthSel = prefs.getUChar("mouth", 0) % MOUTH_N;
   tone_ = prefs.getUChar("tone", 0) % 3;
