@@ -3431,10 +3431,10 @@ static String dailyQuoteText = "";
 static int32_t lastQuoteDay = 0;
 static uint8_t dailyQuoteHour = 6;
 static int quoteShift = 0, prevQuoteShift = 0;
-static int calWeekOffset = 0;
+static int calWeekOffset = 0, prevCalWeekOffset = 0;
 static bool dayOverlayActive = false;
 static uint32_t dayOverlayAt = 0, lastGlobalTap = 0;
-static uint8_t lastTapPage = P_EYES, prevMoodIdx = 0;
+static uint8_t lastTapPage = P_EYES, prevMoodIdx = 0, prevDndMode = 0;
 static const char *MON[12] = {"JAN", "FEB", "MRZ", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"};
 static const char *MON_FULL[12] = {"JANUAR", "FEBRUAR", "MAERZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"};
 static const char *WD_FULL[7] = {"SONNTAG", "MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG"};
@@ -7306,6 +7306,7 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
 // ---------------------------------------------------- Beruehrung
 static void handleTouch(uint32_t now) {
   static uint32_t lastPoll = 0, lastSeen = 0, t0 = 0;
+  static uint8_t missCnt = 2;
   static bool down = false;
   static int sx = 0, sy = 0, mx = 0, my = 0, sxL = 0, syL = 0;
   if (now - lastPoll < 25) return;
@@ -7316,11 +7317,14 @@ static void handleTouch(uint32_t now) {
     if (tp.hasPoints()) {
       const TouchPoint &p = tp.getPoint(0);
       lastSeen = now;
+      missCnt = 0;
       mx = p.x;
       my = p.y;
+    } else if (missCnt < 2) {
+      missCnt++;
     }
   }
-  bool pressed = lastSeen > 0 && (now - lastSeen) < 120;
+  bool pressed = (missCnt < 2);
 
   if (pressed) {
     int lx = mx, ly = my;
@@ -7350,7 +7354,7 @@ static void handleTouch(uint32_t now) {
     }
 
     if (dayOverlayActive) {
-      dayOverlayActive = false;
+      if ((now - dayOverlayAt) > 350) dayOverlayActive = false;
       lastGlobalTap = 0;
       return;
     }
@@ -7422,14 +7426,21 @@ static void handleTouch(uint32_t now) {
     }
 
     // Doppeltippen irgendwo auf dem Bildschirm -> Aktueller Tag Overlay
-    bool isShortTap = (dur < 380 && moved < 35);
-    if (isShortTap && lastGlobalTap > 0 && (now - lastGlobalTap) <= 420 && lastTapPage == page) {
-      if (lastTapPage == P_MOOD && moodSub == 0) {
-        moodIdx = prevMoodIdx;
-        prefs.putUChar("mood", moodIdx);
+    bool isShortTap = (dur < 450 && moved < 55);
+    if (isShortTap && lastGlobalTap > 0 && t0 >= lastGlobalTap && (t0 - lastGlobalTap) <= 650 && lastTapPage == page) {
+      if (lastTapPage == P_MOOD) {
+        if (moodSub == 0) {
+          moodIdx = prevMoodIdx;
+          prefs.putUChar("mood", moodIdx);
+        } else {
+          dndMode = prevDndMode;
+          prefs.putUChar("dnd", dndMode);
+        }
         updateBleStateChar();
       } else if (lastTapPage == P_QUOTE) {
         quoteShift = prevQuoteShift;
+      } else if (lastTapPage == P_CAL) {
+        calWeekOffset = prevCalWeekOffset;
       }
       lastGlobalTap = 0;
       dayOverlayActive = true;
@@ -7439,16 +7450,18 @@ static void handleTouch(uint32_t now) {
     }
 
     if (isShortTap) {
-      lastGlobalTap = now;
+      lastGlobalTap = lastSeen;
       lastTapPage = page;
       prevMoodIdx = moodIdx;
+      prevDndMode = dndMode;
       prevQuoteShift = quoteShift;
+      prevCalWeekOffset = calWeekOffset;
     } else {
       lastGlobalTap = 0;
     }
 
     if (page == P_MOOD) {
-      if (dur < 350 && moved < 35) {
+      if (dur < 450 && moved < 55) {
         if (moodSub == 0) {
           int tot = totalMoodCount();
           moodIdx = (moodIdx + 1) % tot;
@@ -7460,14 +7473,14 @@ static void handleTouch(uint32_t now) {
         updateBleStateChar();
       }
     } else if (page == P_QUEST) {
-      if (dur < 450 && moved < 35) handleQuestTap(lxLog, lyLog, now);
+      if (dur < 450 && moved < 55) handleQuestTap(lxLog, lyLog, now);
     } else if (page == P_CAL) {
-      if (dur < 450 && moved < 35) handleCalTap(lxLog, lyLog, now);
+      if (dur < 450 && moved < 55) handleCalTap(lxLog, lyLog, now);
     } else if (page == P_QUOTE) {
-      if (dur < 450 && moved < 35) quoteShift++;
+      if (dur < 450 && moved < 55) quoteShift++;
     } else if (page == P_SETTINGS) {
-      if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
-    } else if (dur < 250 && moved < 30 && page == P_EYES) {
+      if (dur < 450 && moved < 55) handleSettingsTap(lxLog, lyLog, now);
+    } else if (dur < 380 && moved < 45 && page == P_EYES) {
       if (emotionsOn && !lowBattMode) {
         static const Expr react[] = {E_WINK, E_CURIOUS, E_SURPRISED, E_SPARKLE, E_LAUGH, E_BLUSH, E_LOVE};
         Expr pick = react[random(sizeof(react) / sizeof(react[0]))];
