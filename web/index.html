@@ -25,6 +25,7 @@
   esp-web-install-button button,.btn{width:100%;display:block;text-align:center;text-decoration:none;background:var(--accent);color:#06222b;border:0;border-radius:10px;padding:14px 20px;font-size:15px;font-weight:700;cursor:pointer}
   .btn.go,esp-web-install-button.go button{background:var(--go);color:#052111}
   .btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+  body > .card{margin-top:16px}
   small{color:var(--muted)}
 </style>
 </head>
@@ -39,10 +40,10 @@
         <h2>DeskBuddy</h2>
         <p class="sub">Komplettes Schreibtisch-Programm:</p>
         <ul>
-          <li>Animierte Augen &amp; 16 Emotionen</li>
-          <li>17 MoodiMe-Florks + 6 eigene Mood-Slots</li>
+          <li>Animierte Augen, Emotionen &amp; Akku-Modus (&le; 20&nbsp;% = ersch&ouml;pft)</li>
+          <li>28 Doodle Mood Sprites + 6 eigene Mood-Slots</li>
           <li>429 Cozy-RPG Quests (ohne Leistungsdruck)</li>
-          <li>Uhr, Google Kalender &amp; 366 Sprüche</li>
+          <li>Wochenkalender (Doppeltipp = Tag), Uhr &amp; 365 Kalenderspr&uuml;che</li>
         </ul>
       </div>
       <esp-web-install-button manifest="manifest.json">
@@ -60,7 +61,7 @@
           <li>Animierte Augen &amp; Emotionen (direkt Wischen zu Quests)</li>
           <li>429 Cozy-RPG Quests mit „Tauschen“ &amp; Offline-Modus</li>
           <li>Freischaltbare Extras (Krone, Herzen, Blume, Halo)</li>
-          <li>Eco / Mittel / Hell Helligkeitsstufen</li>
+          <li>Eco / Mittel / Hell &amp; Akku-Modus (&le; 20&nbsp;% = ersch&ouml;pft)</li>
         </ul>
       </div>
       <esp-web-install-button class="go" manifest="manifest-buddygo.json">
@@ -72,10 +73,11 @@
 
   <div class="card">
     <div>
-      <b>Bluetooth Companion Studio (DeskBuddy &amp; BuddyGo)</b>
-      <p class="sub" style="margin:4px 0 0">Für Quest-Fortschritt, Abzeichen, Extras, eigene Moods, Uhrzeit &amp; Google Kalender:</p>
+      <span class="tag">STEUERUNG PER BLUETOOTH</span>
+      <h2 style="margin-top:8px">DeskBuddy &amp; BuddyGo App</h2>
+      <p class="sub" style="margin:4px 0 0">Nach dem Flashen einfach hier &ouml;ffnen, um Uhrzeit/Datum zu senden, eigene Doodle Mood Sprites anzulegen, Quests anzusehen und Augen einzustellen:</p>
     </div>
-    <a class="btn ghost" href="deskbuddy_app.html">Studio-App öffnen</a>
+    <a class="btn" href="deskbuddy_app.html">Buddy-App &ouml;ffnen</a>
   </div>
 
   <div class="card">
