@@ -24,6 +24,7 @@
 #define CST92XX_SLAVE_ADDRESS 0x5A
 #endif
 #define RTC_ADDR 0x51    // PCF85063 RTC auf dem gemeinsamen I2C-Bus
+#define AXP2101_ADDR 0x34 // X-Powers AXP2101 PMIC auf dem gemeinsamen I2C-Bus
 
 // ---------------------------------------------------- Hardware
 #define LCD_CS    12
@@ -76,7 +77,7 @@ enum Expr {
   E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS,
   E_SURPRISED, E_SKEPTIC, E_SLEEPY, E_ANGRY, E_SAD,
   E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE,
-  E_COUNT
+  E_EXHAUSTED, E_COUNT
 };
 enum Page { P_EYES, P_QUEST, P_SETTINGS, P_COUNT };
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
@@ -97,6 +98,9 @@ static const int MAIN_PAGE_N = 2;  // Augen, Quests (Einstellungen ueber Hoch/Ru
 static Expr cur = E_NEUTRAL, nxt = E_NEUTRAL;
 static bool blinking = false, swapPending = false, keepSide = false, touchOk = false, touching = false;
 static bool rtcOk = false;
+static bool pmuOk = false, battPresent = false, battCharging = false, lowBattMode = false;
+static uint8_t battPct = 100, lowBattHits = 0;
+static uint16_t battMv = 0;
 static bool emotionsOn = true, mouthOn = false, pupilOn = false;
 static float lid = 1.0f;
 static int skepSide = 1;
@@ -1392,6 +1396,27 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       fSparkle4(ex + sc(22, es), ey + sc(16, es), max(6, sp - sc(5, es)), COL_WHITE);
       break;
     }
+    case E_EXHAUSTED: {  // erschoepft (Akku <= 20%): schwere Lider, Augenringe, Schweisstropfen
+      int sigh = (int)(3.0f * sinf(now / 750.0f));
+      int eyS = ey + sc(6, es) + sigh;
+      baseEye(ex, eyS, c, ps * 0.90f);
+      int hw = sc(68, es), hh = sc(100, es);
+      int topInner = eyS - sc(8, es);
+      int topOuter = eyS + sc(8, es);
+      fRect(ex - hw, eyS - hh, ex + hw, eyS - sc(12, es), COL_BLACK);
+      int outer = ex + side * hw, inner = ex - side * hw;
+      fTri(inner, eyS - sc(14, es), outer, topOuter, outer, eyS - sc(14, es), COL_BLACK);
+      fLine(inner + side * sc(8, es), topInner, outer - side * sc(6, es), topOuter, sc(7, es), c);
+      fArc(ex, eyS + sc(54, es), sc(42, es), sc(14, es), 0.12f * PI, 0.88f * PI, sc(5, es), gfx->color565(95, 105, 128));
+      if (side == 1) {
+        int dy = (int)((now / 45) % 24);
+        uint16_t drop = gfx->color565(120, 210, 255);
+        int dx = ex + sc(56, es), dy0 = eyS - sc(18, es) + dy;
+        fCirc(dx, dy0 + sc(9, es), sc(7, es), drop);
+        fTri(dx - sc(7, es), dy0 + sc(8, es), dx + sc(7, es), dy0 + sc(8, es), dx, dy0 - sc(7, es), drop);
+      }
+      break;
+    }
     default: break;
   }
 }
@@ -1451,6 +1476,11 @@ static void mouthShy(int mx, int my, uint16_t c) {  // verlegener kleiner Wellen
   fArc(mx - 18, my - 2, 18, 14, 0.05f * PI, 0.95f * PI, 8, c);
   fArc(mx + 18, my - 2, 18, 14, 0.05f * PI, 0.95f * PI, 8, c);
 }
+static void mouthExhausted(int mx, int my, uint16_t c) {  // erschoepfter Mund mit Hechel-Stoehnen
+  fArc(mx, my + 24, 48, 22, 1.15f * PI, 1.85f * PI, 8, c);
+  fEll(mx + 22, my + 12, 10, 12, c);
+  fEll(mx + 22, my + 12, 4, 6, COL_BLACK);
+}
 
 // Mund zum aktuellen Ausdruck: Normal, Freude, Zwinkern & Glitzer nutzen den gewaehlten Mund
 static void drawMouthFor(int mx, int my, uint16_t c) {
@@ -1484,6 +1514,9 @@ static void drawMouthFor(int mx, int my, uint16_t c) {
     case E_SAD:
       mouthFrown(mx, my, c);
       break;
+    case E_EXHAUSTED:
+      mouthExhausted(mx, my, c);
+      break;
     default:
       drawMouthIdx(mouthSel, mx, my, c);
   }
@@ -1511,7 +1544,8 @@ static void showExpr(Expr e, uint32_t now, uint32_t durMs = 4500, int side = 0) 
 
 static bool blinkable(Expr e) {  // Ausdruecke mit offenen Augen
   return e == E_NEUTRAL || e == E_SURPRISED || e == E_SKEPTIC || e == E_SLEEPY ||
-         e == E_ANGRY || e == E_SAD || e == E_BLUSH || e == E_CURIOUS || e == E_SPARKLE;
+         e == E_ANGRY || e == E_SAD || e == E_BLUSH || e == E_CURIOUS || e == E_SPARKLE ||
+         e == E_EXHAUSTED;
 }
 
 static Expr pickExpr() {  // gewichtete Auswahl ueber alle 16 Reaktionen
@@ -1531,9 +1565,15 @@ static Expr pickExpr() {  // gewichtete Auswahl ueber alle 16 Reaktionen
 
 static void update(uint32_t now) {
   static bool wasJoy = false;
-  bool joy = emotionsOn && (joyUntil != 0) && ((int32_t)(joyUntil - now) > 0);
+  bool joy = !lowBattMode && emotionsOn && (joyUntil != 0) && ((int32_t)(joyUntil - now) > 0);
 
-  if (!emotionsOn) {
+  if (lowBattMode) {
+    joyUntil = 0;
+    wasJoy = false;
+    swapPending = false;
+    nxt = E_EXHAUSTED;
+    if (cur != E_EXHAUSTED) cur = E_EXHAUSTED;
+  } else if (!emotionsOn) {
     joyUntil = 0;
     wasJoy = false;
     if (cur != E_NEUTRAL) {
@@ -1594,7 +1634,7 @@ static void update(uint32_t now) {
     else nextBlink = now + random(1500, 4000);
   }
 
-  if (emotionsOn && !blinking && !joy && (int32_t)(now - exprUntil) >= 0) {  // naechster Ausdruck
+  if (!lowBattMode && emotionsOn && !blinking && !joy && (int32_t)(now - exprUntil) >= 0) {  // naechster Ausdruck
     if (cur != E_NEUTRAL) {
       nxt = E_NEUTRAL;
       exprUntil = now + random(3500, 8000);
@@ -1681,6 +1721,21 @@ static void drawEyesPage(uint32_t now) {
   }
   if (mouthOn) drawMouthFor(CX + (int)(gx * 0.60f), MOUTH_Y + (int)(gy * 0.40f), eyeColor());
   drawAccessory(now, ey, exL, exR, es);
+  if (lowBattMode) {
+    uint16_t redC = gfx->color565(245, 70, 75);
+    uint16_t darkBg = gfx->color565(48, 18, 22);
+    gfx->fillRoundRect(CX - 54, 376, 108, 30, 10, darkBg);
+    gfx->drawRoundRect(CX - 54, 376, 108, 30, 10, redC);
+    gfx->drawRect(CX - 42, 384, 24, 14, redC);
+    gfx->fillRect(CX - 18, 387, 3, 8, redC);
+    gfx->fillRect(CX - 40, 386, 5, 10, redC);
+    char bbuf[10];
+    snprintf(bbuf, sizeof(bbuf), "%d%%", (int)battPct);
+    gfx->setTextSize(2);
+    gfx->setTextColor(redC);
+    gfx->setCursor(CX - 8, 384);
+    gfx->print(bbuf);
+  }
 }
 
 
@@ -1795,9 +1850,93 @@ static void updateBleStateChar() {
              ",\"qd\":" + String(isQuestDone(0) ? 1 : 0) + ",\"qw\":" + String(isQuestDone(1) ? 1 : 0) +
              ",\"qm\":" + String(isQuestDone(2) ? 1 : 0) + ",\"qtot\":" + String(qDoneD + qDoneW + qDoneM) +
              ",\"qstr\":" + String(qStreak) + ",\"qbdg\":" + String(qBadges) +
-             ",\"acc\":" + String(accIdx) + "}";
+             ",\"acc\":" + String(accIdx) +
+             ",\"bat\":" + String(battPresent ? (int)battPct : -1) + "}";
   bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
   if (bleConnected && btEnabled) bleStateChar->notify();
+}
+
+// ---------------------------------------------------- Akku-Verwaltung (AXP2101 PMIC ueber I2C 0x34)
+static bool axpReadReg(uint8_t reg, uint8_t &val) {
+  Wire.beginTransmission(AXP2101_ADDR);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)AXP2101_ADDR, (size_t)1) != 1) return false;
+  val = (uint8_t)Wire.read();
+  return true;
+}
+
+static void axpWriteReg(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(AXP2101_ADDR);
+  Wire.write(reg);
+  Wire.write(val);
+  Wire.endTransmission();
+}
+
+static void initPMU() {
+  uint8_t v = 0;
+  if (!axpReadReg(0x00, v)) { pmuOk = false; return; }
+  pmuOk = true;
+  if (axpReadReg(0x68, v)) axpWriteReg(0x68, v | 0x01);  // Battery-Detection aktivieren
+  if (axpReadReg(0x18, v)) axpWriteReg(0x18, v | 0x08);  // Fuel-Gauge (E-Gauge) aktivieren
+  if (axpReadReg(0x30, v)) axpWriteReg(0x30, v | 0x01);  // VBAT ADC aktivieren
+}
+
+static void pollBattery(uint32_t now) {
+  static uint32_t lastBatPoll = 0;
+  if (!pmuOk) return;
+  if (lastBatPoll != 0 && (now - lastBatPoll < 3000)) return;
+  lastBatPoll = now;
+
+  uint8_t st1 = 0, st2 = 0, vh = 0, vl = 0, pct = 0;
+  if (!axpReadReg(0x00, st1)) return;
+  axpReadReg(0x01, st2);
+  bool hasVh = axpReadReg(0x34, vh);
+  bool hasVl = axpReadReg(0x35, vl);
+  bool hasPct = axpReadReg(0xA4, pct);
+
+  uint16_t rawMv = (hasVh && hasVl) ? (uint16_t)(((uint16_t)(vh & 0x3F) << 8) | vl) : 0;
+  bool connBit = (st1 & 0x08) != 0;
+  bool present = connBit && (rawMv >= 2500 && rawMv <= 4500) && hasPct && (pct <= 100);
+
+  uint8_t prevPct = battPct;
+  bool prevPres = battPresent;
+  battPresent = present;
+  battMv = rawMv;
+  battCharging = ((st2 & 0x60) == 0x20);
+  if (present) {
+    battPct = pct;
+    if (pct <= 20) {
+      if (lowBattHits < 3) lowBattHits++;
+      if (lowBattHits >= 2 && !lowBattMode) {
+        lowBattMode = true;
+        cur = nxt = E_EXHAUSTED;
+        swapPending = false;
+        joyUntil = 0;
+        updateBleStateChar();
+      }
+    } else {
+      lowBattHits = 0;
+      if (lowBattMode && pct >= 23) {
+        lowBattMode = false;
+        cur = nxt = E_NEUTRAL;
+        swapPending = false;
+        updateBleStateChar();
+      }
+    }
+  } else {
+    battPct = 100;
+    lowBattHits = 0;
+    if (lowBattMode) {
+      lowBattMode = false;
+      cur = nxt = E_NEUTRAL;
+      swapPending = false;
+      updateBleStateChar();
+    }
+  }
+  if (prevPres != battPresent || (present && abs((int)prevPct - (int)battPct) >= 2)) {
+    updateBleStateChar();
+  }
 }
 
 class BuddyServerCallbacks : public BLEServerCallbacks {
@@ -1958,7 +2097,7 @@ static void applyBleCommand(const String &kv, uint32_t now) {
     uint8_t a = (uint8_t)v.toInt();
     if (isAccUnlocked(a)) { accIdx = a; prefs.putUChar("acc", accIdx); }
   } else if (k == "expr") {
-    if (emotionsOn) {
+    if (emotionsOn && !lowBattMode) {
       page = P_EYES;
       showExpr((Expr)constrain(v.toInt(), 1, E_COUNT - 1), now);
     }
@@ -2056,6 +2195,10 @@ static void drawSettingsPage(uint32_t now) {
 
     if (statusMsg.length() && (int32_t)(statusMsgUntil - now) > 0) {
       drawCentered(statusMsg.c_str(), 2, 350, accent);
+    } else if (battPresent) {
+      char bmsg[32];
+      snprintf(bmsg, sizeof(bmsg), battCharging ? "Akku: %d%% (laedt)" : "Akku: %d%%", (int)battPct);
+      drawCentered(bmsg, 2, 350, lowBattMode ? gfx->color565(245, 70, 75) : accent);
     } else {
       drawCentered(hasValidTime() ? "Zeit: Synchron" : "Unterwegs: Offline-Quests aktiv", 1, 354, COL_GREY);
     }
@@ -2158,7 +2301,7 @@ static void handleTouch(uint32_t now) {
     lyLog = ly;
     if (!down) { down = true; t0 = now; sx = mx; sy = my; sxL = lx; syL = ly; }
     touching = true;
-    if (emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;
+    if (!lowBattMode && emotionsOn && page == P_EYES && now - t0 >= 250) joyUntil = now + 2000;
   } else {
     touching = false;
   }
@@ -2208,7 +2351,7 @@ static void handleTouch(uint32_t now) {
     } else if (page == P_SETTINGS) {
       if (dur < 450 && moved < 35) handleSettingsTap(lxLog, lyLog, now);
     } else if (dur < 250 && moved < 30 && page == P_EYES) {
-      if (emotionsOn) {
+      if (emotionsOn && !lowBattMode) {
         if (lastTapTime > 0 && (now - lastTapTime) <= 450) {
           lastTapTime = 0;
           showExpr(E_LOVE, now, 3800);
@@ -2278,6 +2421,7 @@ void setup() {
   gfx->flush();
 
   Wire.begin(I2C_SDA, I2C_SCL);
+  initPMU();
   if (rtcLoadToSystem()) Serial.println("RTC-Zeit geladen");
   else Serial.println(rtcOk ? "RTC gefunden, noch ungestellt" : "RTC nicht gefunden");
 
@@ -2291,6 +2435,7 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   processBlePending(now);
+  pollBattery(now);
   handleButton(now);
   handleTouch(now);
 
