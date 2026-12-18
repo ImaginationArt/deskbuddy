@@ -6247,17 +6247,18 @@ static void drawTwoLineBtn(int x, int y, int w, int h, uint16_t fill, uint16_t b
   int tw1 = (int)strlen(topLbl) * 6;
   gOut->setTextSize(1);
   gOut->setTextColor(gfx->color565(165, 175, 190));
-  gOut->setCursor(x + (w - tw1) / 2, y + 6);
+  gOut->setCursor(x + (w - tw1) / 2, y + 4);
   gOut->print(topLbl);
   int vsz = ((int)strlen(valLbl) * 12 <= w - 8) ? 2 : 1;
   int tw2 = (int)strlen(valLbl) * 6 * vsz;
   gOut->setTextSize(vsz);
   gOut->setTextColor(COL_WHITE);
-  gOut->setCursor(x + (w - tw2) / 2, y + (vsz == 2 ? 18 : 22));
+  gOut->setCursor(x + (w - tw2) / 2, y + (vsz == 2 ? (h >= 40 ? 18 : 16) : (h >= 40 ? 22 : 20)));
   gOut->print(valLbl);
 }
 
 static void drawSettingsPage(uint32_t now) {
+  (void)now;
   uint16_t accent = eyeColor();
   uint16_t cardBg = gfx->color565(20, 26, 34);
   uint16_t cardBd = gfx->color565(64, 78, 98);
@@ -6266,69 +6267,71 @@ static void drawSettingsPage(uint32_t now) {
   gOut->fillScreen(gfx->color565(10, 14, 18));
 
   if (setPage == 0) {
-    drawCentered("BMO EINSTELLUNGEN 1/2", 2, 10, accent);
+    drawCentered("BMO EINSTELLUNGEN 1/2", 2, 8, accent);
     const char *btLbl = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (BMO)");
-    drawBtn(16, 34, 288, 34, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
+    drawBtn(16, 30, 288, 30, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
 
-    drawTwoLineBtn(16, 74, 138, 40, cardBg, emotionsOn ? greenBd : cardBd, "EMOTIONEN", emotionsOn ? "An" : "Aus");
-    drawTwoLineBtn(166, 74, 138, 40, cardBg, mouthOn ? greenBd : cardBd, "MUND", mouthOn ? "An" : "Aus");
+    drawTwoLineBtn(16, 66, 138, 36, cardBg, emotionsOn ? greenBd : cardBd, "EMOTIONEN", emotionsOn ? "An" : "Aus");
+    drawTwoLineBtn(166, 66, 138, 36, cardBg, mouthOn ? greenBd : cardBd, "MUND", mouthOn ? "An" : "Aus");
 
-    drawTwoLineBtn(16, 120, 138, 40, cardBg, pupilOn ? greenBd : cardBd, "GLANZ", pupilOn ? "An" : "Aus");
-    drawTwoLineBtn(166, 120, 138, 40, cardBg, cardBd, "SPRUCH-TON", TONE_LABELS[tone_]);
+    drawTwoLineBtn(16, 108, 138, 36, cardBg, pupilOn ? greenBd : cardBd, "GLANZ", pupilOn ? "An" : "Aus");
+    drawTwoLineBtn(166, 108, 138, 36, cardBg, cardBd, "SPRUCH-TON", TONE_LABELS[tone_]);
 
-    drawTwoLineBtn(16, 166, 138, 40, cardBg, accent, "HELLIGKEIT", BRI_LABELS[briLevel]);
-    drawBtn(166, 166, 138, 40, cardBg, accent, "Aussehen >", 1, COL_WHITE);
+    drawTwoLineBtn(16, 150, 138, 36, cardBg, accent, "HELLIGKEIT", BRI_LABELS[briLevel]);
+    drawBtn(166, 150, 138, 36, cardBg, accent, "Aussehen 2/2 >", 1, COL_WHITE);
 
-    if (statusMsg.length() && (int32_t)(statusMsgUntil - now) > 0) drawCentered(statusMsg.c_str(), 1, 214, accent);
-    else drawCentered("^ Aussehen | v Zurueck | BLE: BMO", 1, 218, COL_GREY);
+    drawBtn(16, 194, 288, 38, accent, COL_WHITE, "< Zurueck zum BMO", 2, COL_BLACK);
   } else {
-    drawCentered("BMO AUSSEHEN 2/2", 2, 10, accent);
+    drawCentered("BMO AUSSEHEN 2/2", 2, 8, accent);
 
-    drawTwoLineBtn(16, 34, 138, 40, cardBg, cardBd, "AUGENFORM", SHAPE_NAMES[eyeShape]);
-    gOut->fillRoundRect(166, 34, 138, 40, 8, cardBg);
-    gOut->drawRoundRect(166, 34, 138, 40, 8, cardBd);
+    drawTwoLineBtn(16, 32, 138, 40, cardBg, cardBd, "AUGENFORM", SHAPE_NAMES[eyeShape]);
+    gOut->fillRoundRect(166, 32, 138, 40, 8, cardBg);
+    gOut->drawRoundRect(166, 32, 138, 40, 8, cardBd);
     gOut->setTextSize(1); gOut->setTextColor(gfx->color565(165, 175, 190));
-    gOut->setCursor(166 + (138 - 30) / 2, 40); gOut->print("FARBE");
-    fCirc(166 + 69, 59, 9, accent);
-    gOut->drawCircle(166 + 69, 59, 10, COL_WHITE);
+    gOut->setCursor(166 + (138 - 30) / 2, 38); gOut->print("FARBE");
+    fCirc(166 + 69, 57, 9, accent);
+    gOut->drawCircle(166 + 69, 57, 10, COL_WHITE);
 
-    drawTwoLineBtn(16, 80, 138, 40, cardBg, cardBd, "MUND-FORM", MOUTH_LABELS[mouthSel]);
-    drawTwoLineBtn(166, 80, 138, 40, cardBg, accIdx ? accent : cardBd, "EXTRA", ACC_NAMES[accIdx]);
+    drawTwoLineBtn(16, 78, 138, 40, cardBg, cardBd, "MUND-FORM", MOUTH_LABELS[mouthSel]);
+    drawTwoLineBtn(166, 78, 138, 40, cardBg, accIdx ? accent : cardBd, "EXTRA", ACC_NAMES[accIdx]);
 
-    drawTwoLineBtn(16, 126, 138, 40, cardBg, gfx->color565(250, 180, 70), "TREIBER (Reset)", DRV_LABELS[drvMode]);
-    drawTwoLineBtn(166, 126, 138, 40, cardBg, cardBd, "TOUCH-ACHSE", TFLIP_LABELS[touchFlip]);
+    drawTwoLineBtn(16, 124, 138, 40, cardBg, gfx->color565(250, 180, 70), "TREIBER (Reset)", DRV_LABELS[drvMode]);
+    drawTwoLineBtn(166, 124, 138, 40, cardBg, cardBd, "TOUCH-ACHSE", TFLIP_LABELS[touchFlip]);
 
-    drawBtn(60, 174, 200, 36, cardBg, accent, "< Zurueck (1/2)", 2, COL_WHITE);
-    drawCentered("v Seite 1 | ^ Zurueck", 1, 218, COL_GREY);
+    drawBtn(16, 176, 138, 44, cardBg, accent, "< Seite 1/2", 2, COL_WHITE);
+    drawBtn(166, 176, 138, 44, accent, COL_WHITE, "Fertig", 2, COL_BLACK);
+    drawCentered("Tippen = Aendern | Fertig = Zurueck", 1, 226, COL_GREY);
   }
 }
 
 static void handleSettingsTap(int x, int y, uint32_t now) {
   (void)now;
   if (setPage == 0) {
-    if (hitRect(x, y, 16, 34, 288, 34)) { setBluetoothEnabled(!btEnabled); updateBleStateChar(); }
-    else if (hitRect(x, y, 16, 74, 138, 40)) {
+    if (hitRect(x, y, 16, 30, 288, 30)) { setBluetoothEnabled(!btEnabled); updateBleStateChar(); }
+    else if (hitRect(x, y, 16, 66, 138, 36)) {
       emotionsOn = !emotionsOn; prefs.putBool("emo", emotionsOn);
       if (!emotionsOn) { cur = nxt = E_NEUTRAL; joyUntil = 0; swapPending = false; }
       updateBleStateChar();
-    } else if (hitRect(x, y, 166, 74, 138, 40)) { mouthOn = !mouthOn; prefs.putBool("mon", mouthOn); updateBleStateChar(); }
-    else if (hitRect(x, y, 16, 120, 138, 40)) { pupilOn = !pupilOn; prefs.putBool("pup", pupilOn); updateBleStateChar(); }
-    else if (hitRect(x, y, 166, 120, 138, 40)) { tone_ = (uint8_t)((tone_ + 1) % 3); prefs.putUChar("tone", tone_); updateBleStateChar(); }
-    else if (hitRect(x, y, 16, 166, 138, 40)) {
+    } else if (hitRect(x, y, 166, 66, 138, 36)) { mouthOn = !mouthOn; prefs.putBool("mon", mouthOn); updateBleStateChar(); }
+    else if (hitRect(x, y, 16, 108, 138, 36)) { pupilOn = !pupilOn; prefs.putBool("pup", pupilOn); updateBleStateChar(); }
+    else if (hitRect(x, y, 166, 108, 138, 36)) { tone_ = (uint8_t)((tone_ + 1) % 3); prefs.putUChar("tone", tone_); updateBleStateChar(); }
+    else if (hitRect(x, y, 16, 150, 138, 36)) {
       briLevel = (uint8_t)((briLevel + 1) % 3); prefs.putUChar("bri", briLevel);
       applyBacklight(); updateBleStateChar();
-    } else if (hitRect(x, y, 166, 166, 138, 40)) { setPage = 1; }
+    } else if (hitRect(x, y, 166, 150, 138, 36)) { setPage = 1; }
+    else if (hitRect(x, y, 16, 194, 288, 38)) { page = prevMainPage; setPage = 0; updateBleStateChar(); }
   } else {
-    if (hitRect(x, y, 16, 34, 138, 40)) { eyeShape = (uint8_t)((eyeShape + 1) % SHAPE_N); prefs.putUChar("shape", eyeShape); updateBleStateChar(); }
-    else if (hitRect(x, y, 166, 34, 138, 40)) { colIdx = nextUnlockedColor(colIdx); prefs.putUChar("col", colIdx); updateBleStateChar(); }
-    else if (hitRect(x, y, 16, 80, 138, 40)) { mouthSel = (uint8_t)((mouthSel + 1) % MOUTH_N); prefs.putUChar("mouth", mouthSel); updateBleStateChar(); }
-    else if (hitRect(x, y, 166, 80, 138, 40)) { accIdx = nextUnlockedAcc(accIdx); prefs.putUChar("acc", accIdx); updateBleStateChar(); }
-    else if (hitRect(x, y, 16, 126, 138, 40)) {
+    if (hitRect(x, y, 16, 32, 138, 40)) { eyeShape = (uint8_t)((eyeShape + 1) % SHAPE_N); prefs.putUChar("shape", eyeShape); updateBleStateChar(); }
+    else if (hitRect(x, y, 166, 32, 138, 40)) { colIdx = nextUnlockedColor(colIdx); prefs.putUChar("col", colIdx); updateBleStateChar(); }
+    else if (hitRect(x, y, 16, 78, 138, 40)) { mouthSel = (uint8_t)((mouthSel + 1) % MOUTH_N); prefs.putUChar("mouth", mouthSel); updateBleStateChar(); }
+    else if (hitRect(x, y, 166, 78, 138, 40)) { accIdx = nextUnlockedAcc(accIdx); prefs.putUChar("acc", accIdx); updateBleStateChar(); }
+    else if (hitRect(x, y, 16, 124, 138, 40)) {
       drvMode = (uint8_t)((drvMode + 1) % 4); prefs.putUChar("drv", drvMode);
       delay(120); ESP.restart();
-    } else if (hitRect(x, y, 166, 126, 138, 40)) {
+    } else if (hitRect(x, y, 166, 124, 138, 40)) {
       touchFlip = (uint8_t)((touchFlip + 1) % 8); prefs.putUChar("tflp", touchFlip);
-    } else if (hitRect(x, y, 60, 174, 200, 36)) { setPage = 0; }
+    } else if (hitRect(x, y, 16, 176, 138, 44)) { setPage = 0; }
+    else if (hitRect(x, y, 166, 176, 138, 44)) { page = prevMainPage; setPage = 0; updateBleStateChar(); }
   }
   pageDirty = true;
 }
@@ -6558,10 +6561,17 @@ static void handleButton(uint32_t now) {
       digitalWrite(LED_B, LOW); delay(180); digitalWrite(LED_B, HIGH);
       ESP.restart();
     } else if (d > 30) {
-      eyeShape = (uint8_t)((eyeShape + 1) % SHAPE_N);
-      prefs.putUChar("shape", eyeShape);
-      pageDirty = true;
-      updateBleStateChar();
+      if (page == P_SETTINGS) {
+        page = prevMainPage;
+        setPage = 0;
+        pageDirty = true;
+        updateBleStateChar();
+      } else {
+        eyeShape = (uint8_t)((eyeShape + 1) % SHAPE_N);
+        prefs.putUChar("shape", eyeShape);
+        pageDirty = true;
+        updateBleStateChar();
+      }
     }
   }
 }
