@@ -5816,16 +5816,39 @@ static void drawMoodPage(uint32_t now) {
   drawDoodleSpriteScaled(fig, CX, 210, 212);
 
   if (fig == 6) {
-    // Schild-Text fuer "Wann Feierabend?" kompakt ins Schild einpassen
+    // Schild-Text (z. B. "Wann Feierabend?") mehrzeilig kompakt ins Schild einpassen
     int cxS = CX + (SIGN_CX - 233) / 2;
     int cyS = 210 - (DOODLE_SPR[fig].h / 2) + ((SIGN_CY - DOODLE_SPR[fig].y0) / 2);
-    if (cyS < 32) cyS = 44;
-    String s = String(text);
-    if (s.length() > 14) s = s.substring(0, 14);
+    if (cyS < 44) cyS = 54;
+    String lines[3];
+    int nl = 0;
+    String cur_ = "", word = "", t = String(text) + " ";
+    for (unsigned int i = 0; i < t.length(); i++) {
+      char c = t[i];
+      if (c != ' ') { word += c; continue; }
+      while ((int)word.length() > 13) {
+        if (cur_.length()) { if (nl < 3) lines[nl++] = cur_; cur_ = ""; }
+        if (nl < 3) lines[nl++] = word.substring(0, 13);
+        word = word.substring(13);
+      }
+      if ((int)(cur_.length() + word.length() + (cur_.length() ? 1 : 0)) > 13 && cur_.length()) {
+        if (nl < 3) lines[nl++] = cur_;
+        cur_ = word;
+      } else if (word.length()) {
+        cur_ += (cur_.length() ? " " : "") + word;
+      }
+      word = "";
+    }
+    if (cur_.length() && nl < 3) lines[nl++] = cur_;
+    int lh = 11;
+    int y0 = cyS - (nl * lh) / 2;
     gOut->setTextSize(1);
     gOut->setTextColor(COL_BLACK);
-    gOut->setCursor(cxS - ((int)s.length() * 6) / 2, cyS);
-    gOut->print(s);
+    for (int i = 0; i < nl; i++) {
+      int tw = (int)lines[i].length() * 6;
+      gOut->setCursor(cxS - tw / 2, y0 + i * lh);
+      gOut->print(lines[i]);
+    }
   } else {
     int n = (int)strlen(text);
     drawCentered(text, (n <= 22) ? 2 : 1, 14, COL_BLACK);
