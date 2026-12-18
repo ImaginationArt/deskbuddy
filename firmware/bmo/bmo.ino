@@ -86,7 +86,7 @@ static const char *MOUTH_LABELS[MOUTH_N] = {"BMO-Smile", "BMO-Grins", "BMO-Lach"
 static const char *TONE_LABELS[3] = {"Demotiv.", "Lieb", "Gemischt"};
 static const uint8_t BRI_VALS[3] = {75, 155, 255};
 static const char *BRI_LABELS[3] = {"Eco", "Mittel", "Hell"};
-static const char *DRV_LABELS[4] = {"ST7789 IPS", "ILI9341", "ST7789", "ILI IPS"};
+static const char *DRV_LABELS[4] = {"ILI9341", "ST7789 IPS", "ST7789", "ILI IPS"};
 static const char *TFLIP_LABELS[8] = {"Normal", "Flip X", "Flip Y", "Flip XY", "Swap", "Sw+X", "Sw+Y", "Sw+XY"};
 
 // ---------------------------------------------------- Doodle Mood Sprites (4-Farben RLE) & Custom Mood-Slots
@@ -4232,7 +4232,7 @@ static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
 // ---------------------------------------------------- Zustand
 Preferences prefs;
 static uint8_t rotK = 1;        // 1 oder 3 (Querformat 320x240)
-static uint8_t drvMode = 0;     // 0=ST7789 IPS, 1=ILI9341, 2=ST7789, 3=ILI9341 IPS
+static uint8_t drvMode = 0;     // 0=ILI9341 (Standard), 1=ST7789 IPS, 2=ST7789, 3=ILI9341 IPS
 static uint8_t touchFlip = 0;   // 0..7: bit0=Flip X, bit1=Flip Y, bit2=Swap XY
 static uint8_t briLevel = 2;    // 0=Eco, 1=Mittel, 2=Hell
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 0;
@@ -5894,11 +5894,12 @@ static void applyBacklight() {
 static void initDisplayDriver() {
   bus = new Arduino_ESP32SPI(TFT_DC, TFT_CS, TFT_SCK, TFT_MOSI, TFT_MISO, HSPI);
   switch (drvMode) {
-    case 1: gfx = new Arduino_ILI9341(bus, GFX_NOT_DEFINED, rotK, false); break;
+    case 1: gfx = new Arduino_ST7789(bus, GFX_NOT_DEFINED, rotK, true, 240, 320); break;
     case 2: gfx = new Arduino_ST7789(bus, GFX_NOT_DEFINED, rotK, false, 240, 320); break;
     case 3: gfx = new Arduino_ILI9341(bus, GFX_NOT_DEFINED, rotK, true); break;
-    default: gfx = new Arduino_ST7789(bus, GFX_NOT_DEFINED, rotK, true, 240, 320); break;
+    default: gfx = new Arduino_ILI9341(bus, GFX_NOT_DEFINED, rotK, false); break;
   }
+  delay(200);
   if (!gfx->begin(27000000)) Serial.println("Display-Init fehlgeschlagen");
   gfx->setTextWrap(false);
   gOut = gfx;
