@@ -6,7 +6,7 @@
 //  Hardware (ESP32-2432S028):
 //   TFT (HSPI): DC=2, CS=15, SCK=14, MOSI=13, MISO=12, BL=21
 //   Touch (XPT2046 bit-bang): CS=33, CLK=25, MOSI=32, MISO=39, IRQ=36
-//   BOOT-Taste: GPIO 0 (kurz=Augenform, 1-3s=Bildschirmfarbe, >3s=180 Grad drehen)
+//   BOOT-Taste: GPIO 0 (kurz=Augenform, ca. 2s halten=Display-Treiber wechseln & Neustart, >3.5s=180 Grad drehen)
 //   Onboard RGB-LED: 4/16/17 (ausgeschaltet beim Start)
 // ===================================================================
 #include <Arduino_GFX_Library.h>
@@ -39,18 +39,16 @@
 
 static const int16_t W = 320, H = 240;
 static const int16_t CX = 160, CY = 120;
-static const int16_t EYES_Y = 88;
+static const int16_t EYES_Y = 86;
 static const int16_t EYE_DIST = 72;
-static const int16_t MOUTH_Y = 152;
-static const int16_t EYE_TILE_W = 112, EYE_TILE_H = 96;
-static const int16_t MOUTH_TILE_W = 180, MOUTH_TILE_H = 78;
+static const int16_t MOUTH_Y = 166;
+static const int16_t TILE_W = 104, TILE_H = 78;
 
-static Arduino_DataBus *bus = new Arduino_ESP32SPI(TFT_DC, TFT_CS, TFT_SCK, TFT_MOSI, TFT_MISO);
+static Arduino_DataBus *bus = nullptr;
 static Arduino_GFX *gfx = nullptr;
 static Arduino_GFX *gOut = nullptr;
-static Arduino_Canvas *tileEye = nullptr;
-static Arduino_Canvas *tileMouth = nullptr;
-static bool tileEyeOk = false, tileMouthOk = false;
+static Arduino_Canvas *tileBuf = nullptr;
+static bool tileBufOk = false;
 
 // ---------------------------------------------------- BMO Farben & Einstellungen
 #define COL_BLACK 0x0000
@@ -87,7 +85,7 @@ static const char *MOUTH_LABELS[MOUTH_N] = {"BMO-Grins", "BMO-Smile", "Katze", "
 static const char *TONE_LABELS[3] = {"Demotiv.", "Lieb", "Gemischt"};
 static const uint8_t BRI_VALS[3] = {75, 155, 255};
 static const char *BRI_LABELS[3] = {"Eco", "Mittel", "Hell"};
-static const char *DRV_LABELS[4] = {"ST7789 IPS", "ST7789", "ILI9341", "ILI IPS"};
+static const char *DRV_LABELS[4] = {"ST7789 IPS", "ILI9341", "ST7789", "ILI IPS"};
 static const char *TFLIP_LABELS[4] = {"Normal", "Flip X", "Flip Y", "Flip XY"};
 
 // ---------------------------------------------------- Doodle Mood Sprites (4-Farben RLE) & Custom Mood-Slots
@@ -4233,7 +4231,7 @@ static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
 // ---------------------------------------------------- Zustand
 Preferences prefs;
 static uint8_t rotK = 1;        // 1 oder 3 (Querformat 320x240)
-static uint8_t drvMode = 0;     // 0=ST7789 IPS, 1=ST7789, 2=ILI9341, 3=ILI9341 IPS
+static uint8_t drvMode = 0;     // 0=ST7789 IPS, 1=ILI9341, 2=ST7789, 3=ILI9341 IPS
 static uint8_t touchFlip = 0;   // 0..3: bit0=Flip X, bit1=Flip Y
 static uint8_t briLevel = 2;    // 0=Eco, 1=Mittel, 2=Hell
 static uint8_t colIdx = 0, eyeShape = 0, mouthSel = 0, tone_ = 0;
@@ -5237,11 +5235,14 @@ static uint16_t lastEyesBgDrawn = 0;
 static uint8_t lastAccDrawn = 255;
 
 static void renderEyeTile(int side, int screenX, int screenY, uint32_t now, uint16_t bgCol, uint16_t ink) {
-  int cxTile = EYE_TILE_W / 2 + (int)gx;
-  int cyTile = EYE_TILE_H / 2 + (int)gy;
-  if (tileEyeOk) {
-    gOut = tileEye;
-    tileEye->fillScreen(bgCol);
+  int cxTile = TILE_W / 2 + (int)gx;
+  int cyTile = 34 + (int)gy;
+  bool showCheeks = (cur == E_HAPPY || cur == E_LOVE || cur == E_LAUGH || cur == E_BLUSH || cur == E_WINK);
+  uint16_t cheekCol = gfx->color565(242, 122, 148);
+  if (tileBufOk) {
+    gOut = tileBuf;
+    tileBuf->fillScreen(bgCol);
+    if (showCheeks) fEll(cxTile, cyTile + 26, 13, 6, cheekCol);
     if (lid < 0.22f && blinkable(cur)) {
       fLine(cxTile - 16, cyTile + 2, cxTile + 16, cyTile + 2, 5, ink);  // klassischer BMO Blinzel-Strich
     } else {
@@ -5252,10 +5253,11 @@ static void renderEyeTile(int side, int screenX, int screenY, uint32_t now, uint
       }
     }
     gOut = gfx;
-    gfx->draw16bitRGBBitmap(screenX, screenY, tileEye->getFramebuffer(), EYE_TILE_W, EYE_TILE_H);
+    gfx->draw16bitRGBBitmap(screenX, screenY, tileBuf->getFramebuffer(), TILE_W, TILE_H);
   } else {
     gOut = gfx;
-    fRect(screenX, screenY, screenX + EYE_TILE_W - 1, screenY + EYE_TILE_H - 1, bgCol);
+    fRect(screenX, screenY, screenX + TILE_W - 1, screenY + TILE_H - 1, bgCol);
+    if (showCheeks) fEll(screenX + cxTile, screenY + cyTile + 26, 13, 6, cheekCol);
     if (lid < 0.22f && blinkable(cur)) {
       fLine(screenX + cxTile - 16, screenY + cyTile + 2, screenX + cxTile + 16, screenY + cyTile + 2, 5, ink);
     } else {
@@ -5266,33 +5268,20 @@ static void renderEyeTile(int side, int screenX, int screenY, uint32_t now, uint
 
 static void renderMouthTile(uint32_t now, uint16_t bgCol, uint16_t ink) {
   (void)now;
-  int mx0 = CX - MOUTH_TILE_W / 2;
-  int my0 = 139;
-  int lcx = (CX - EYE_DIST) - mx0 + (int)(gx * 0.55f);
-  int rcx = (CX + EYE_DIST) - mx0 + (int)(gx * 0.55f);
-  int cyCheek = 12 + (int)(gy * 0.45f);
-  int mcx = MOUTH_TILE_W / 2 + (int)(gx * 0.55f);
+  int mx0 = CX - TILE_W / 2;
+  int my0 = 132;
+  int mcx = TILE_W / 2 + (int)(gx * 0.55f);
   int mcy = (MOUTH_Y - my0) + (int)(gy * 0.45f);
-  bool showCheeks = (cur == E_HAPPY || cur == E_LOVE || cur == E_LAUGH || cur == E_BLUSH || cur == E_WINK);
-  uint16_t cheekCol = gfx->color565(242, 122, 148);
 
-  if (tileMouthOk) {
-    gOut = tileMouth;
-    tileMouth->fillScreen(bgCol);
-    if (showCheeks) {
-      fEll(lcx, cyCheek, 14, 7, cheekCol);
-      fEll(rcx, cyCheek, 14, 7, cheekCol);
-    }
+  if (tileBufOk) {
+    gOut = tileBuf;
+    tileBuf->fillScreen(bgCol);
     if (mouthOn) drawBMOMouthFor(mcx, mcy, ink);
     gOut = gfx;
-    gfx->draw16bitRGBBitmap(mx0, my0, tileMouth->getFramebuffer(), MOUTH_TILE_W, MOUTH_TILE_H);
+    gfx->draw16bitRGBBitmap(mx0, my0, tileBuf->getFramebuffer(), TILE_W, TILE_H);
   } else {
     gOut = gfx;
-    fRect(mx0, my0, mx0 + MOUTH_TILE_W - 1, my0 + MOUTH_TILE_H - 1, bgCol);
-    if (showCheeks) {
-      fEll(mx0 + lcx, my0 + cyCheek, 14, 7, cheekCol);
-      fEll(mx0 + rcx, my0 + cyCheek, 14, 7, cheekCol);
-    }
+    fRect(mx0, my0, mx0 + TILE_W - 1, my0 + TILE_H - 1, bgCol);
     if (mouthOn) drawBMOMouthFor(mx0 + mcx, my0 + mcy, ink);
   }
 }
@@ -5312,8 +5301,8 @@ static void drawEyesPage(uint32_t now, bool fullReset) {
     lastEyesBgDrawn = bgCol;
     lastAccDrawn = accIdx;
   }
-  renderEyeTile(-1, CX - EYE_DIST - EYE_TILE_W / 2, EYES_Y - EYE_TILE_H / 2, now, bgCol, ink);
-  renderEyeTile(+1, CX + EYE_DIST - EYE_TILE_W / 2, EYES_Y - EYE_TILE_H / 2, now, bgCol, ink);
+  renderEyeTile(-1, CX - EYE_DIST - TILE_W / 2, EYES_Y - 34, now, bgCol, ink);
+  renderEyeTile(+1, CX + EYE_DIST - TILE_W / 2, EYES_Y - 34, now, bgCol, ink);
   renderMouthTile(now, bgCol, ink);
 }
 
@@ -5877,19 +5866,25 @@ static void drawDailyQuoteOverlay() {
 }
 
 // ---------------------------------------------------- Display-Treiber Instanziierung & Einstellungen
-static void initDisplayDriver() {
+static void applyBacklight() {
   pinMode(GFX_BL, OUTPUT);
-  analogWrite(GFX_BL, BRI_VALS[briLevel]);
+  if (briLevel >= 2) digitalWrite(GFX_BL, HIGH);
+  else analogWrite(GFX_BL, BRI_VALS[briLevel]);
+}
+
+static void initDisplayDriver() {
+  bus = new Arduino_ESP32SPI(TFT_DC, TFT_CS, TFT_SCK, TFT_MOSI, TFT_MISO, HSPI);
   switch (drvMode) {
-    case 1: gfx = new Arduino_ST7789(bus, -1, rotK, false, 240, 320); break;
-    case 2: gfx = new Arduino_ILI9341(bus, -1, rotK, false); break;
-    case 3: gfx = new Arduino_ILI9341(bus, -1, rotK, true); break;
-    default: gfx = new Arduino_ST7789(bus, -1, rotK, true, 240, 320); break;
+    case 1: gfx = new Arduino_ILI9341(bus, GFX_NOT_DEFINED, rotK, false); break;
+    case 2: gfx = new Arduino_ST7789(bus, GFX_NOT_DEFINED, rotK, false, 240, 320); break;
+    case 3: gfx = new Arduino_ILI9341(bus, GFX_NOT_DEFINED, rotK, true); break;
+    default: gfx = new Arduino_ST7789(bus, GFX_NOT_DEFINED, rotK, true, 240, 320); break;
   }
-  if (!gfx->begin()) Serial.println("Display-Init fehlgeschlagen");
+  if (!gfx->begin(27000000)) Serial.println("Display-Init fehlgeschlagen");
   gfx->setTextWrap(false);
-  gfx->fillScreen(COL_BLACK);
   gOut = gfx;
+  gfx->fillScreen(bmoScreenCol());
+  applyBacklight();
 }
 
 static bool setTimeFromEpoch(time_t epoch, uint32_t now) {
@@ -5998,7 +5993,7 @@ class CmdCharCallbacks : public BLECharacteristicCallbacks {
 static void initBLE() {
   if (bleInited) return;
   BLEDevice::init("BMO");
-  BLEDevice::setMTU(517);
+  BLEDevice::setMTU(247);
 #if defined(CONFIG_BLUEDROID_ENABLED)
   BLESecurity *sec = new BLESecurity();
   sec->setAuthenticationMode(ESP_LE_AUTH_BOND);
@@ -6114,7 +6109,7 @@ static void applyBleCommand(const String &kv, uint32_t now) {
   } else if (k == "bri") {
     briLevel = (uint8_t)constrain((int)v.toInt(), 0, 2);
     prefs.putUChar("bri", briLevel);
-    analogWrite(GFX_BL, BRI_VALS[briLevel]);
+    applyBacklight();
   } else if (k == "drv") {
     drvMode = (uint8_t)constrain((int)v.toInt(), 0, 3);
     prefs.putUChar("drv", drvMode);
@@ -6301,7 +6296,7 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
     else if (hitRect(x, y, 166, 120, 138, 40)) { tone_ = (uint8_t)((tone_ + 1) % 3); prefs.putUChar("tone", tone_); updateBleStateChar(); }
     else if (hitRect(x, y, 16, 166, 138, 40)) {
       briLevel = (uint8_t)((briLevel + 1) % 3); prefs.putUChar("bri", briLevel);
-      analogWrite(GFX_BL, BRI_VALS[briLevel]); updateBleStateChar();
+      applyBacklight(); updateBleStateChar();
     } else if (hitRect(x, y, 166, 166, 138, 40)) { setPage = 1; }
   } else {
     if (hitRect(x, y, 16, 34, 138, 40)) { eyeShape = (uint8_t)((eyeShape + 1) % SHAPE_N); prefs.putUChar("shape", eyeShape); updateBleStateChar(); }
@@ -6354,14 +6349,13 @@ static uint16_t median5(uint16_t a[5]) {
 }
 
 static bool readTouchXY(int &lx, int &ly) {
-  if (digitalRead(TOUCH_IRQ) == HIGH) return false;
   digitalWrite(TOUCH_CS, LOW);
   delayMicroseconds(2);
   xptTransfer(0xB1);  // Wakeup / Z1
   uint16_t z1 = xptTransfer(0xB1);
   uint16_t z2 = xptTransfer(0xC1);
   int z = (int)z1 + 4095 - (int)z2;
-  if (z < 280) {
+  if (z < 320 || z > 3950) {
     xptTransfer(0x80);
     digitalWrite(TOUCH_CS, HIGH);
     return false;
@@ -6376,6 +6370,7 @@ static bool readTouchXY(int &lx, int &ly) {
 
   int rx = (int)median5(xs);
   int ry = (int)median5(ys);
+  if (rx < 100 || rx > 3980 || ry < 100 || ry > 3980) return false;
   // CYD Querformat: Rohachse Y -> Breite 320, Rohachse X -> Hoehe 240
   int sx = (int)map(ry, 260, 3800, 0, W - 1);
   int sy = (int)map(rx, 240, 3780, 0, H - 1);
@@ -6548,16 +6543,16 @@ static void handleButton(uint32_t now) {
   if (!b && down) {
     down = false;
     uint32_t d = now - t0;
-    if (d > 3000) {
+    if (d > 3500) {
       rotK = (rotK == 1) ? 3 : 1;
       prefs.putUChar("rot", rotK);
-      delay(120);
+      digitalWrite(LED_G, LOW); delay(180); digitalWrite(LED_G, HIGH);
       ESP.restart();
-    } else if (d > 900) {
-      colIdx = nextUnlockedColor(colIdx);
-      prefs.putUChar("col", colIdx);
-      pageDirty = true;
-      updateBleStateChar();
+    } else if (d > 1000) {
+      drvMode = (uint8_t)((drvMode + 1) % 4);
+      prefs.putUChar("drv", drvMode);
+      digitalWrite(LED_B, LOW); delay(180); digitalWrite(LED_B, HIGH);
+      ESP.restart();
     } else if (d > 30) {
       eyeShape = (uint8_t)((eyeShape + 1) % SHAPE_N);
       prefs.putUChar("shape", eyeShape);
@@ -6580,12 +6575,13 @@ void setup() {
   pinMode(LED_B, OUTPUT); digitalWrite(LED_B, HIGH);
   pinMode(BOOT_PIN, INPUT_PULLUP);
 
-  // XPT2046 Touch Pins
+  // XPT2046 Touch Pins + PENIRQ initialisieren
   pinMode(TOUCH_CS, OUTPUT); digitalWrite(TOUCH_CS, HIGH);
   pinMode(TOUCH_CLK, OUTPUT); digitalWrite(TOUCH_CLK, LOW);
   pinMode(TOUCH_MOSI, OUTPUT); digitalWrite(TOUCH_MOSI, LOW);
   pinMode(TOUCH_MISO, INPUT);
   pinMode(TOUCH_IRQ, INPUT);
+  digitalWrite(TOUCH_CS, LOW); xptTransfer(0x80); digitalWrite(TOUCH_CS, HIGH);
 
   prefs.begin("bmo", false);
   rotK = prefs.getUChar("rot", 1);
@@ -6613,14 +6609,16 @@ void setup() {
   loadDayEvents();
 
   initDisplayDriver();
-
-  // Tile-Buffer vor BLE anlegen (kleines RAM, komplett flackerfrei)
-  tileEye = new Arduino_Canvas(EYE_TILE_W, EYE_TILE_H, gfx, 0, 0, 0);
-  tileEyeOk = tileEye && tileEye->begin(GFX_SKIP_OUTPUT_BEGIN);
-  tileMouth = new Arduino_Canvas(MOUTH_TILE_W, MOUTH_TILE_H, gfx, 0, 0, 0);
-  tileMouthOk = tileMouth && tileMouth->begin(GFX_SKIP_OUTPUT_BEGIN);
+  drawEyesPage(millis(), true);
+  prevPageDrawn = P_EYES;
 
   if (btEnabled) initBLE();
+
+  // Ein einzelner kompakter Tile-Buffer erst NACH BLE anlegen (spart DRAM auf ESP-WROOM-32)
+  if (ESP.getMaxAllocHeap() > 36000) {
+    tileBuf = new Arduino_Canvas(TILE_W, TILE_H, gfx, 0, 0, 0);
+    tileBufOk = tileBuf && tileBuf->begin(GFX_SKIP_OUTPUT_BEGIN);
+  }
   pageDirty = true;
 }
 
