@@ -3,35 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DeskBuddy &amp; BuddyGo Flasher</title>
+<title>DeskBuddy, BuddyGo &amp; BMO Flasher</title>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
   :root{
     --bg:#0b0f14; --card:#141b24; --card2:#1c2532; --border:#273244;
-    --text:#e8eef5; --muted:#93a4b8; --accent:#3cdcff; --go:#22c55e;
+    --text:#e8eef5; --muted:#93a4b8; --accent:#3cdcff; --go:#22c55e; --bmo:#74dab6;
   }
   *{box-sizing:border-box}
-  body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);max-width:820px;margin:0 auto;padding:28px 18px 48px;line-height:1.5}
+  body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);max-width:1040px;margin:0 auto;padding:28px 18px 48px;line-height:1.5}
   h1{margin:0 0 6px}
   h2{margin:6px 0 4px}
   .sub{color:var(--muted);font-size:14px;margin-top:0}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
-  @media (max-width:680px){.grid{grid-template-columns:1fr}}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
   .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
   .tag{display:inline-block;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:#133140;color:var(--accent);width:fit-content}
   .tag.go{background:#133322;color:#7cf2a8}
+  .tag.bmo{background:#13362f;color:#74dab6}
   ul{margin:6px 0;padding-left:18px;font-size:14px;color:#c9d6e5}
   esp-web-install-button{display:block;width:100%}
   esp-web-install-button button,.btn{width:100%;display:block;text-align:center;text-decoration:none;background:var(--accent);color:#06222b;border:0;border-radius:10px;padding:14px 20px;font-size:15px;font-weight:700;cursor:pointer}
   .btn.go,esp-web-install-button.go button{background:var(--go);color:#052111}
+  esp-web-install-button.bmo button{background:var(--bmo);color:#08241d}
   .btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border)}
   body > .card{margin-top:16px}
   small{color:var(--muted)}
 </style>
 </head>
 <body>
-  <h1>DeskBuddy &amp; BuddyGo Flasher</h1>
-  <p class="sub">Wähle aus, welche Firmware auf dein Waveshare ESP32-S3-Touch-AMOLED-1.75 Board geflasht werden soll.</p>
+  <h1>DeskBuddy, BuddyGo &amp; BMO Flasher</h1>
+  <p class="sub">Wähle aus, welche Firmware geflasht werden soll (Waveshare AMOLED 1.75" oder 2.8" CYD TFT).</p>
 
   <div class="grid">
     <div class="card">
@@ -69,12 +71,30 @@
         <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
       </esp-web-install-button>
     </div>
+
+    <div class="card">
+      <div>
+        <span class="tag bmo">2.8&quot; CYD DISPLAY</span>
+        <h2>BMO</h2>
+        <p class="sub">F&uuml;r das 2.8&quot; ESP32-2432S028 TFT-Board (320&times;240):</p>
+        <ul>
+          <li>Klassisches mintgr&uuml;nes BMO-Gesicht &amp; Emotionen</li>
+          <li>28 Doodle Mood Sprites + 6 eigene Mood-Slots</li>
+          <li>429 Cozy-RPG Quests &amp; freischaltbare Extras</li>
+          <li>Wochenkalender (Doppeltipp = Tag) &amp; 365 Spr&uuml;che</li>
+        </ul>
+      </div>
+      <esp-web-install-button class="bmo" manifest="manifest-bmo.json">
+        <button slot="activate">BMO flashen</button>
+        <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
+      </esp-web-install-button>
+    </div>
   </div>
 
   <div class="card">
     <div>
       <span class="tag">STEUERUNG PER BLUETOOTH</span>
-      <h2 style="margin-top:8px">DeskBuddy &amp; BuddyGo App</h2>
+      <h2 style="margin-top:8px">DeskBuddy, BuddyGo &amp; BMO App</h2>
       <p class="sub" style="margin:4px 0 0">Nach dem Flashen einfach hier &ouml;ffnen, um Uhrzeit/Datum zu senden, eigene Doodle Mood Sprites anzulegen, Quests anzusehen und Augen einzustellen:</p>
     </div>
     <a class="btn" href="deskbuddy_app.html">Buddy-App &ouml;ffnen</a>
