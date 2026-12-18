@@ -21,17 +21,20 @@ jobs:
           arduino-cli core install esp32:esp32@3.3.10
           arduino-cli lib install "GFX Library for Arduino"
           arduino-cli lib install "SensorLib"
-      - name: DeskBuddy & BuddyGo kompilieren
+      - name: DeskBuddy, BuddyGo & BMO kompilieren
         run: |
           FQBN="esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,CDCOnBoot=cdc"
           arduino-cli compile --fqbn "$FQBN" --export-binaries firmware/deskbuddy
           arduino-cli compile --fqbn "$FQBN" --export-binaries firmware/buddygo
+          FQBN_BMO="esp32:esp32:esp32:PartitionScheme=huge_app"
+          arduino-cli compile --fqbn "$FQBN_BMO" --export-binaries firmware/bmo
       - name: Flasher-Seite zusammenstellen
         run: |
           mkdir -p site
           cp web/* site/
           cp firmware/deskbuddy/build/esp32.esp32.esp32s3/deskbuddy.ino.merged.bin site/deskbuddy.bin
           cp firmware/buddygo/build/esp32.esp32.esp32s3/buddygo.ino.merged.bin site/buddygo.bin
+          cp firmware/bmo/build/esp32.esp32.esp32/bmo.ino.merged.bin site/bmo.bin
           ls -la site
       - uses: actions/upload-pages-artifact@v3
         with:
