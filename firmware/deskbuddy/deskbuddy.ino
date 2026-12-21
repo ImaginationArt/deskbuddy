@@ -1,5 +1,5 @@
 // ===================================================================
-//  Deskbuddy - Firmware Stufe 6.3: Groessere Schrift, Umlaute, Quests, Kalender & 28 Doodle Moods
+//  Deskbuddy - Firmware Stufe 6.4: Bunter Quest-Mix, Groessere Schrift, Umlaute, Kalender & 28 Moods
 //  Board: Waveshare ESP32-S3-Touch-AMOLED-1.75 (CO5300, 466x466, QSPI)
 //  Pins laut Waveshare Hardware Reference.
 //
@@ -4028,7 +4028,7 @@ static const char *Q_DAILY[] PROGMEM = {
   "Mach ein Foto vom Mond, einem Stern oder Abendrot am Himmel.",
   "Fotografiere dein aktuelles Lieblingsteil oder Accessoire.",
   "Mach ein Bild von einer sauberen, aufger\303\244umten kleinen Ecke.",
-  "Fotografiere ein Blatt im Wind oder am Boden in Herbst/Gr\303\274n.",
+  "Fotografiere ein Blatt im Wind oder am Boden mit sch\303\266nen Details.",
   "Mach ein Foto von einer sch\303\266nen Verpackung, Karte oder Briefmarke.",
   "Knipse eine T\303\274r, durch die du gern einmal schauen w\303\274rdest.",
   "Mach ein Foto von warmen Farben am Abend f\303\274r sp\303\244ter.",
@@ -4115,7 +4115,7 @@ static const char *Q_DAILY[] PROGMEM = {
   "Schenke heute drei Menschen unterwegs ein echtes, warmes L\303\244cheln.",
   "Ruf jemanden an, der sich \303\274ber deine Stimme garantiert freut.",
   "Schicke einem lieben Menschen ein lustiges Foto oder eine Erinnerung.",
-  "Halt heute jemandem freundlich die T\303\274r auf und wunsch einen sch\303\266nen Tag.",
+  "Halt heute jemandem freundlich die T\303\274r auf und w\303\274nsch einen sch\303\266nen Tag.",
   "Leg jemandem zu Hause oder im B\303\274ro eine nette Mini-Notiz hin.",
   "Frage heute jemanden wirklich aufmerksam: Wie geht es dir eigentlich?",
   "Bring jemandem ohne Anlass einen Kaffee, Tee oder kleinen Snack mit.",
@@ -4315,18 +4315,18 @@ static const char *Q_WEEKLY[] PROGMEM = {
 static const int Q_WEEKLY_N = sizeof(Q_WEEKLY) / sizeof(Q_WEEKLY[0]);
 
 static const char *Q_MONTHLY[] PROGMEM = {
-  "Januar-Quest: Mach einen klaren Winterspaziergang und starte eine kleine Wohlf\303\274hl-Gewohnheit.",
-  "Februar-Quest: Schicke 3 lieben Menschen eine handgeschriebene Karte oder echte Nachricht.",
-  "M\303\244rz-Quest: Begr\303\274\303\237e den Fr\303\274hling mit einem Foto der ersten Bl\303\274ten und frischer Luft.",
-  "April-Quest: Entdecke bei Wind und Sonne einen ganz neuen Ort in deiner n\303\244heren Region.",
-  "Mai-Quest: Verbringe einen ganzen Nachmittag drau\303\237en in der Natur mit Decke und Snack.",
-  "Juni-Quest: Mach eine abendliche Licht- oder Sonnenuntergangs-Tour und genie\303\237e den Sommer.",
-  "Juli-Quest: G\303\266nne dir ein echtes Mini-Abenteuer ans Wasser und ein Foto f\303\274r die Ewigkeit.",
-  "August-Quest: Lade Freunde oder Familie auf ein einfaches Treffen, Picknick oder Eis ein.",
-  "September-Quest: Starte in den Herbst mit einem Waldspaziergang und einem guten neuen Buch.",
-  "Oktober-Quest: Sammle bunte Herbstfarben auf Fotos ein und mach es daheim richtig warm.",
-  "November-Quest: Tu in der grauen Zeit jemandem eine gro\303\237e Freude und z\303\274nde ein Licht an.",
-  "Dezember-Quest: Blicke dankbar auf deine Erlebnisse zur\303\274ck und feiere dich mit W\303\244rme.",
+  "Mach einen langen Spaziergang an der frischen Luft und starte eine kleine Wohlf\303\274hl-Gewohnheit.",
+  "Schicke 3 lieben Menschen eine handgeschriebene Karte oder eine richtig herzliche Nachricht.",
+  "Geh bewusst mit offenen Augen raus und fotografiere 5 kleine Natur-Highlights deiner Umgebung.",
+  "Entdecke in diesem Monat einen ganz neuen Ort oder Ausflugspunkt in deiner n\303\244heren Region.",
+  "Verbringe einen ganzen Nachmittag ohne Zeitdruck drau\303\237en in der Natur mit Snack und Ruhe.",
+  "Mach eine abendliche Lichter- oder Sonnenuntergangs-Tour und genie\303\237e die Stimmung.",
+  "G\303\266nne dir ein echtes Mini-Abenteuer ans Wasser, in den Wald oder auf einen sch\303\266nen Aussichtspunkt.",
+  "Lade Freunde oder Familie auf ein einfaches Treffen, einen Kaffee oder ein Picknick ein.",
+  "Verbinde einen ruhigen Spaziergang im Gr\303\274nen mit einer Stunde f\303\274r ein gutes Buch oder H\303\266rbuch.",
+  "Sammle diesen Monat besondere Farben und Lieblingsmomente auf Fotos und mach es dir daheim gem\303\274tlich.",
+  "Tu diesen Monat jemandem ganz \303\274berraschend eine gro\303\237e Freude und schenke echte Aufmerksamkeit.",
+  "Blicke dankbar auf deine sch\303\266nsten Erlebnisse der letzten Zeit zur\303\274ck und feiere dich selbst.",
 };
 static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
 
@@ -4794,21 +4794,87 @@ static bool isQuestDone(uint8_t kind) {
   return qLastM == pk;
 }
 
+static uint32_t gcdU32(uint32_t a, uint32_t b) {
+  while (b) { uint32_t t = a % b; a = b; b = t; }
+  return a;
+}
+
+static uint32_t mixU32(uint32_t x) {
+  x ^= x >> 16;
+  x *= 0x7FEB352Du;
+  x ^= x >> 15;
+  x *= 0x846CA68Bu;
+  x ^= x >> 16;
+  return x;
+}
+
+static uint32_t questDeviceSeed() {
+  static uint32_t cached = 0;
+  if (cached == 0) {
+    uint64_t mac = ESP.getEfuseMac();
+    cached = mixU32((uint32_t)(mac ^ (mac >> 32)) ^ 0xA5A55A5Au);
+    if (cached == 0) cached = 0x13579BDFu;
+  }
+  return cached;
+}
+
+static uint32_t permPick(uint32_t seq, uint32_t n, uint32_t seed, uint32_t salt) {
+  if (n <= 1) return 0;
+  uint32_t s1 = mixU32(seed ^ salt);
+  uint32_t s2 = mixU32(s1 ^ 0x9E3779B9u);
+  uint32_t off = s1 % n;
+  uint32_t stride = (s2 % (n - 1)) + 1;
+  while (gcdU32(stride, n) != 1) {
+    stride++;
+    if (stride >= n) stride = 1;
+  }
+  return (off + (seq % n) * stride) % n;
+}
+
+static uint32_t localDaySerial(const struct tm &ti) {
+  int y = ti.tm_year + 1900;
+  int m = ti.tm_mon + 1;
+  int d = ti.tm_mday;
+  y -= (m <= 2);
+  int era = (y >= 0 ? y : y - 399) / 400;
+  int yoe = y - era * 400;
+  int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  int32_t days = era * 146097 + doe - 719468;
+  return (days > 0) ? (uint32_t)days : 0u;
+}
+
 static const char *currentQuestText(uint8_t kind) {
+  uint32_t seed = questDeviceSeed();
   if (hasValidTime()) {
     struct tm ti;
     getLocalTm(ti);
-    if (kind == 0) return Q_DAILY[(ti.tm_yday + qSkipD) % Q_DAILY_N];
-    if (kind == 1) {
-      int wIdx = (int)(time(nullptr) / 604800L) % Q_WEEKLY_N;
-      if (wIdx < 0) wIdx += Q_WEEKLY_N;
-      return Q_WEEKLY[(wIdx + qSkipW) % Q_WEEKLY_N];
+    uint32_t dayNum = localDaySerial(ti);
+    if (kind == 0) {
+      uint32_t seq = dayNum + (uint32_t)qSkipD;
+      uint32_t cat = permPick(seq % 5u, 5u, seed, 0x11u);
+      uint32_t inCat = permPick(seq / 5u, 73u, seed, 0x100u + cat);
+      return Q_DAILY[cat * 73u + inCat];
     }
-    return Q_MONTHLY[(ti.tm_mon + qSkipM) % Q_MONTHLY_N];
+    if (kind == 1) {
+      uint32_t weekSeq = (dayNum + 3u) / 7u + (uint32_t)qSkipW;
+      return Q_WEEKLY[permPick(weekSeq, Q_WEEKLY_N, seed, 0x200u)];
+    }
+    uint32_t monthSeq = (uint32_t)((ti.tm_year + 1900) * 12 + ti.tm_mon) + (uint32_t)qSkipM;
+    return Q_MONTHLY[permPick(monthSeq, Q_MONTHLY_N, seed, 0x300u)];
   }
-  if (kind == 0) return Q_DAILY[(qOffD + qSkipD) % Q_DAILY_N];
-  if (kind == 1) return Q_WEEKLY[(qOffW + qSkipW) % Q_WEEKLY_N];
-  return Q_MONTHLY[(qOffM + qSkipM) % Q_MONTHLY_N];
+  if (kind == 0) {
+    uint32_t seq = (uint32_t)qOffD + (uint32_t)qSkipD;
+    uint32_t cat = permPick(seq % 5u, 5u, seed, 0x11u);
+    uint32_t inCat = permPick(seq / 5u, 73u, seed, 0x100u + cat);
+    return Q_DAILY[cat * 73u + inCat];
+  }
+  if (kind == 1) {
+    uint32_t seq = (uint32_t)qOffW + (uint32_t)qSkipW;
+    return Q_WEEKLY[permPick(seq, Q_WEEKLY_N, seed, 0x200u)];
+  }
+  uint32_t seq = (uint32_t)qOffM + (uint32_t)qSkipM;
+  return Q_MONTHLY[permPick(seq, Q_MONTHLY_N, seed, 0x300u)];
 }
 
 static void swapQuest(uint8_t kind) {
