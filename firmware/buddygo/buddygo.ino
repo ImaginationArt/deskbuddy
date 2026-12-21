@@ -149,18 +149,18 @@ struct AchDef {
   uint8_t r, g, b;
 };
 static const AchDef ACH_DEFS[ACH_N] = {
-  {"Erster Schritt",   "1. Aufgabe erledigt",          1,  60, 220, 255},
-  {"Tages-Triple",     "Alle 3 Tages-Quests an 1 Tag", 1, 255, 208,  28},
-  {"Wochen-Held",      "1. Wochen-Quest geschafft",    1,  75, 230, 145},
-  {"Monats-Meister",   "1. Monats-Quest geschafft",    1, 255, 165,  55},
-  {"Alltags-Starter",  "5 Aufgaben erledigt",          5, 100, 200, 255},
-  {"Fleissig dabei",   "15 Aufgaben erledigt",        15, 165, 120, 255},
-  {"Quest-Sammler",    "30 Aufgaben erledigt",        30, 255, 125, 175},
-  {"3 aktive Tage",    "An 3 Tagen gequestet",         3,  90, 240, 185},
-  {"7 aktive Tage",    "An 7 Tagen gequestet",         7, 255, 215,  70},
-  {"Triple-Serie",     "3x alle 3 Tages-Quests",       3, 255, 140,  70},
-  {"Buddy-Freund",     "Level 5 erreicht",             5, 255, 105, 160},
-  {"Quest-Legende",    "Level 10 oder 50 Quests",     10, 255, 225,  65},
+  {"Erster Schritt",   "1. Aufgabe erledigt",      1,  60, 220, 255},
+  {"Tages-Triple",     "3 Tages-Quests an 1 Tag",  1, 255, 208,  28},
+  {"Wochen-Held",      "1. Wochen-Quest fertig",   1,  75, 230, 145},
+  {"Monats-Meister",   "1. Monats-Quest fertig",   1, 255, 165,  55},
+  {"Alltags-Starter",  "5 Aufgaben erledigt",      5, 100, 200, 255},
+  {"Fleissig dabei",   "15 Aufgaben erledigt",    15, 165, 120, 255},
+  {"Quest-Sammler",    "30 Aufgaben erledigt",    30, 255, 125, 175},
+  {"3 aktive Tage",    "An 3 Tagen gequestet",     3,  90, 240, 185},
+  {"7 aktive Tage",    "An 7 Tagen gequestet",     7, 255, 215,  70},
+  {"Triple-Serie",     "3x alle 3 Tages-Quests",   3, 255, 140,  70},
+  {"Buddy-Freund",     "Level 5 erreicht",         5, 255, 105, 160},
+  {"Quest-Legende",    "Lvl 10 oder 50 Quests",   10, 255, 225,  65},
 };
 
 static uint32_t qXp = 0;
@@ -1221,25 +1221,26 @@ static void formatCountdown(uint8_t kind, char *buf, size_t sz) {
 }
 
 static void drawTimerBadge(int x, int y, const char *txt, uint16_t col) {
-  gfx->drawCircle(x + 6, y + 6, 6, col);
-  gfx->drawLine(x + 6, y + 6, x + 6, y + 2, col);
-  gfx->drawLine(x + 6, y + 6, x + 10, y + 6, col);
-  gfx->setTextSize(1);
+  gfx->drawCircle(x + 8, y + 8, 8, col);
+  gfx->drawCircle(x + 8, y + 8, 7, col);
+  gfx->drawLine(x + 8, y + 8, x + 8, y + 3, col);
+  gfx->drawLine(x + 8, y + 8, x + 13, y + 8, col);
+  gfx->setTextSize(2);
   gfx->setTextColor(col);
-  gfx->setCursor(x + 17, y + 3);
+  gfx->setCursor(x + 22, y + 1);
   gfx->print(txt);
 }
 
-static void drawGoQuestHeader() {
+static void drawGoQuestHeader(int yPos = 38) {
   uint16_t gold = gfx->color565(255, 208, 28);
   const char *title = "QuestBuddy";
   int w = (int)strlen(title) * 18;
   gfx->setTextSize(3);
   gfx->setTextColor(gold);
-  gfx->setCursor(CX - w / 2 + 8, 48);
+  gfx->setCursor(CX - w / 2 + 8, yPos);
   gfx->print(title);
   // Kleines Stoppuhr-Symbol links vom Titel
-  int cx = CX - w / 2 - 8, cy = 59;
+  int cx = CX - w / 2 - 8, cy = yPos + 11;
   gfx->drawCircle(cx, cy, 9, gold);
   gfx->drawCircle(cx, cy, 8, gold);
   fRect(cx - 2, cy - 13, cx + 2, cy - 10, gold);
@@ -1274,7 +1275,7 @@ static void drawQuestCard(int x, int y, int w, int h, const char *text, int xp, 
   uint16_t mainCol = done ? gfx->color565(24, 150, 82) : gfx->color565(18, 152, 248);
   uint16_t sideCol = done ? gfx->color565(12, 84, 46) : gfx->color565(10, 68, 118);
   uint16_t gold = gfx->color565(255, 214, 38);
-  int xpW = 72;
+  int xpW = 62;
   int txtW = w - xpW;
 
   // Abgerundete Doppel-Karte (Blau Text + Dunkelblau XP, bzw. Gruen wenn erledigt)
@@ -1283,45 +1284,44 @@ static void drawQuestCard(int x, int y, int w, int h, const char *text, int xp, 
   gfx->fillRect(x + txtW - 14, y, 14, h, mainCol);
   gfx->drawRoundRect(x, y, w, h, 14, done ? gfx->color565(90, 235, 150) : gfx->color565(95, 195, 255));
 
-  // Auto-Fit Text-Umbruch (size 2 wenn passend, sonst sauber size 1 ohne Abschneiden)
+  // Grosse Schrift (size 2 fuer alle 429 Quests, Fallback auf size 1 nur falls je noetig)
   String lines[6];
-  int maxLines2 = (h >= 100) ? 4 : 3;
-  int maxC2 = (txtW - 22) / 12;
+  int maxLines2 = (h >= 110) ? 5 : 4;
+  int maxC2 = (txtW - 16) / 12;
   int n2 = wrapLinesToBuf(text, maxC2, lines, 6);
   bool fits2 = (n2 <= maxLines2);
-  // Pruefen ob Text wirklich komplett in lines[] passt (kein Overflow ueber maxLines2)
   int totalLen = 0;
   for (int i = 0; i < n2; i++) totalLen += (int)lines[i].length();
   if ((int)strlen(text) > totalLen + n2 + 1) fits2 = false;
 
   int sz = fits2 ? 2 : 1;
-  int maxC = fits2 ? maxC2 : ((txtW - 20) / 6);
+  int maxC = fits2 ? maxC2 : ((txtW - 16) / 6);
   int n = wrapLinesToBuf(text, maxC, lines, 6);
-  int lh = (sz == 2) ? 18 : 11;
+  int lh = (sz == 2) ? ((n >= 4 && h < 90) ? 17 : ((n >= 5) ? 20 : 21)) : 11;
   int ty0 = y + (h - n * lh) / 2 + 1;
   gfx->setTextSize(sz);
   gfx->setTextColor(COL_WHITE);
   for (int i = 0; i < n; i++) {
-    gfx->setCursor(x + 12, ty0 + i * lh);
+    gfx->setCursor(x + 10, ty0 + i * lh);
     gfx->print(lines[i]);
   }
 
-  // Rechte XP-Box mit Blitz (oder Haekchen wenn geschafft)
+  // Rechte XP-Box mit Blitz (oder Haekchen + grosses OK wenn geschafft)
   int sx = x + txtW + xpW / 2;
   if (done) {
-    drawCheckIcon(sx, y + h / 2 - 8, COL_WHITE);
+    drawCheckIcon(sx, y + h / 2 - 11, COL_WHITE);
     const char *dl = "OK";
-    gfx->setTextSize(1);
+    gfx->setTextSize(2);
     gfx->setTextColor(gfx->color565(180, 255, 205));
-    gfx->setCursor(sx - ((int)strlen(dl) * 6) / 2, y + h / 2 + 10);
+    gfx->setCursor(sx - ((int)strlen(dl) * 12) / 2, y + h / 2 + 8);
     gfx->print(dl);
   } else {
-    drawLightningBolt(sx, y + h / 2 - 9, gold);
+    drawLightningBolt(sx, y + h / 2 - 10, gold);
     char xb[10];
     snprintf(xb, sizeof(xb), "%d", xp);
     gfx->setTextSize(2);
     gfx->setTextColor(gold);
-    gfx->setCursor(sx - ((int)strlen(xb) * 12) / 2, y + h / 2 + 8);
+    gfx->setCursor(sx - ((int)strlen(xb) * 12) / 2, y + h / 2 + 9);
     gfx->print(xb);
   }
 }
@@ -1329,11 +1329,11 @@ static void drawQuestCard(int x, int y, int w, int h, const char *text, int xp, 
 static void drawNavArrowsAndDots(uint8_t activePage) {
   uint16_t arrCol = gfx->color565(190, 205, 222);
   // Linker Pfeil (<)
-  fLine(31, 222, 21, 232, 4, arrCol);
-  fLine(21, 232, 31, 242, 4, arrCol);
+  fLine(27, 222, 17, 232, 4, arrCol);
+  fLine(17, 232, 27, 242, 4, arrCol);
   // Rechter Pfeil (>)
-  fLine(435, 222, 445, 232, 4, arrCol);
-  fLine(445, 232, 435, 242, 4, arrCol);
+  fLine(439, 222, 449, 232, 4, arrCol);
+  fLine(449, 232, 439, 242, 4, arrCol);
 
   // 4 Seiten-Punkte: Tag | Woche | Monat | Erfolge
   uint16_t gold = gfx->color565(255, 208, 28);
@@ -1380,30 +1380,30 @@ static void drawQuestCelebOverlay(uint32_t now) {
 static void drawDailyPage(uint32_t now) {
   (void)now;
   uint16_t gold = gfx->color565(255, 208, 28);
-  drawGoQuestHeader();
+  drawGoQuestHeader(38);
 
   gfx->setTextSize(2);
   gfx->setTextColor(COL_WHITE);
-  gfx->setCursor(62, 92);
+  gfx->setCursor(58, 81);
   gfx->print("Tages-Quests");
 
   char tbuf[18];
   formatCountdown(0, tbuf, sizeof(tbuf));
-  int tw = (int)strlen(tbuf) * 6 + 17;
-  drawTimerBadge(404 - tw, 94, tbuf, gold);
+  int tw = (int)strlen(tbuf) * 12 + 22;
+  drawTimerBadge(408 - tw, 80, tbuf, gold);
 
   for (uint8_t s = 0; s < 3; s++) {
-    int cy = 124 + (int)s * 78;
-    drawQuestCard(56, cy, 354, 70, currentQuestTextSlot(0, s), 100, isDailySlotDone(s));
+    int cy = 112 + (int)s * 82;
+    drawQuestCard(46, cy, 374, 76, currentQuestTextSlot(0, s), 100, isDailySlotDone(s));
   }
 
   uint8_t dc = dailyDoneCount();
   if (dc == 3 && !hasValidTime()) {
-    drawBtn(138, 362, 190, 38, gfx->color565(24, 30, 40), eyeColor(), "Neuer Tag >", 2, COL_WHITE);
+    drawBtn(138, 362, 190, 40, gfx->color565(24, 30, 40), eyeColor(), "Neuer Tag >", 2, COL_WHITE);
   } else {
     char st[32];
-    snprintf(st, sizeof(st), "Erledigt: %u/3  |  %lu XP", dc, (unsigned long)qXp);
-    drawCentered(st, 2, 372, (dc == 3) ? gfx->color565(90, 240, 150) : COL_WHITE);
+    snprintf(st, sizeof(st), "Erledigt: %u/3 | %lu XP", dc, (unsigned long)qXp);
+    drawCentered(st, 2, 370, (dc == 3) ? gfx->color565(90, 240, 150) : COL_WHITE);
   }
   drawNavArrowsAndDots(P_DAILY);
 }
@@ -1412,28 +1412,28 @@ static void drawSingleQuestPage(uint8_t kind) {
   uint16_t gold = gfx->color565(255, 208, 28);
   uint16_t green = gfx->color565(65, 225, 140);
   bool done = isQuestSlotDone(kind, 0);
-  drawGoQuestHeader();
+  drawGoQuestHeader(42);
 
-  drawCentered(kind == 1 ? "Wochen-Quest" : "Monats-Quest", 2, 102, COL_WHITE);
+  drawCentered(kind == 1 ? "Wochen-Quest" : "Monats-Quest", 3, 86, COL_WHITE);
   char tbuf[18];
   formatCountdown(kind, tbuf, sizeof(tbuf));
-  int tw = (int)strlen(tbuf) * 6 + 17;
-  drawTimerBadge(CX - tw / 2, 134, tbuf, gold);
+  int tw = (int)strlen(tbuf) * 12 + 22;
+  drawTimerBadge(CX - tw / 2, 124, tbuf, gold);
 
-  drawQuestCard(56, 176, 354, 114, currentQuestTextSlot(kind, 0), questXpValue(kind), done);
+  drawQuestCard(46, 158, 374, 132, currentQuestTextSlot(kind, 0), questXpValue(kind), done);
 
   if (done) {
     if (!hasValidTime()) {
-      drawBtn(123, 316, 220, 46, gfx->color565(24, 30, 40), eyeColor(), kind == 1 ? "Neue Woche" : "Neuer Monat", 2, COL_WHITE);
+      drawBtn(123, 314, 220, 48, gfx->color565(24, 30, 40), eyeColor(), kind == 1 ? "Neue Woche" : "Neuer Monat", 2, COL_WHITE);
     } else {
-      drawBtn(128, 316, 210, 46, gfx->color565(12, 84, 46), green, "GESCHAFFT!", 2, COL_WHITE);
+      drawBtn(123, 314, 220, 48, gfx->color565(12, 84, 46), green, "GESCHAFFT!", 2, COL_WHITE);
     }
-    drawCentered(kind == 1 ? "Stark diese Woche!" : "Grossartiger Monat!", 1, 378, COL_GREY);
+    drawCentered(kind == 1 ? "Stark diese Woche!" : "Grossartiger Monat!", 2, 374, COL_GREY);
   } else {
-    drawCentered("Tippen zum Bestaetigen", 2, 326, gfx->color565(145, 215, 255));
+    drawCentered("Tippen zum Bestaetigen", 2, 320, gfx->color565(145, 215, 255));
     char st[32];
     snprintf(st, sizeof(st), "LVL %d  |  %lu XP", questLevel(), (unsigned long)qXp);
-    drawCentered(st, 1, 370, COL_GREY);
+    drawCentered(st, 2, 362, COL_GREY);
   }
   drawNavArrowsAndDots(kind == 1 ? P_WEEKLY : P_MONTHLY);
 }
@@ -1443,26 +1443,26 @@ static void drawQuestConfirmOverlay() {
   uint16_t lime = gfx->color565(112, 198, 20);
   uint16_t backCol = gfx->color565(145, 215, 255);
   const char *hdr = (confirmKind == 0) ? "Tages-Quest" : ((confirmKind == 1) ? "Wochen-Quest" : "Monats-Quest");
-  drawCentered(hdr, 3, 76, COL_WHITE);
+  drawCentered(hdr, 3, 66, COL_WHITE);
 
   char tbuf[18];
   formatCountdown(confirmKind, tbuf, sizeof(tbuf));
-  int tw = (int)strlen(tbuf) * 6 + 17;
-  drawTimerBadge(CX - tw / 2, 118, tbuf, gold);
+  int tw = (int)strlen(tbuf) * 12 + 22;
+  drawTimerBadge(CX - tw / 2, 104, tbuf, gold);
 
-  drawQuestCard(52, 152, 362, 108, currentQuestTextSlot(confirmKind, confirmSlot), questXpValue(confirmKind), false);
+  drawQuestCard(44, 136, 378, 128, currentQuestTextSlot(confirmKind, confirmSlot), questXpValue(confirmKind), false);
 
   // Grosser limetten-gruener Bestaetigungs-Button (wie im GoQuest-Beispiel)
-  gfx->fillRoundRect(118, 280, 230, 54, 27, lime);
-  gfx->drawRoundRect(118, 280, 230, 54, 27, gfx->color565(190, 255, 110));
-  int lw = (int)strlen("ERLEDIGT!") * 12;
-  gfx->setTextSize(2);
+  gfx->fillRoundRect(108, 282, 250, 58, 29, lime);
+  gfx->drawRoundRect(108, 282, 250, 58, 29, gfx->color565(190, 255, 110));
+  int lw = (int)strlen("ERLEDIGT!") * 18;
+  gfx->setTextSize(3);
   gfx->setTextColor(COL_WHITE);
   gfx->setCursor(CX - lw / 2, 299);
   gfx->print("ERLEDIGT!");
 
-  drawBtn(82, 350, 142, 44, gfx->color565(24, 30, 42), backCol, "Zurueck", 2, backCol);
-  drawBtn(242, 350, 142, 44, gfx->color565(24, 30, 42), gfx->color565(84, 98, 120), "Tauschen", 2, COL_WHITE);
+  drawBtn(80, 354, 144, 46, gfx->color565(24, 30, 42), backCol, "Zurueck", 2, backCol);
+  drawBtn(242, 354, 144, 46, gfx->color565(24, 30, 42), gfx->color565(84, 98, 120), "Tauschen", 2, COL_WHITE);
 }
 
 static void drawAchievPage(uint32_t now) {
@@ -1474,46 +1474,41 @@ static void drawAchievPage(uint32_t now) {
   int lvl = questLevel();
   uint8_t got = achUnlockedCount();
 
-  drawCentered("ERFOLGE", 3, 40, gold);
-  char sub[36];
-  snprintf(sub, sizeof(sub), "%u/%d  |  LVL %d  |  %lu XP", got, ACH_N, lvl, (unsigned long)qXp);
-  drawCentered(sub, 1, 74, COL_WHITE);
+  drawCentered("ERFOLGE", 3, 36, gold);
+  char sub[28];
+  snprintf(sub, sizeof(sub), "%u/%d | LVL %d", got, ACH_N, lvl);
+  drawCentered(sub, 2, 70, COL_WHITE);
 
   // XP Fortschrittsbalken
   uint32_t curBase = LVL_XP[lvl - 1];
   uint32_t nxtBase = (lvl < LVL_N) ? LVL_XP[lvl] : LVL_XP[LVL_N - 1];
   float prog = (lvl >= LVL_N) ? 1.0f : constrain((float)(qXp - curBase) / (float)max((uint32_t)1, nxtBase - curBase), 0.0f, 1.0f);
-  gfx->fillRoundRect(118, 94, 230, 9, 4, gfx->color565(32, 38, 50));
-  gfx->fillRoundRect(118, 94, max(9, (int)(230 * prog)), 9, 4, accent);
+  gfx->fillRoundRect(118, 94, 230, 10, 5, gfx->color565(32, 38, 50));
+  gfx->fillRoundRect(118, 94, max(10, (int)(230 * prog)), 10, 5, accent);
 
-  // 4 Erfolgs-Karten pro Unterseite (3 Seiten x 4 = 12 Erfolge)
-  int startIdx = (int)achPage * 4;
-  for (int row = 0; row < 4; row++) {
+  // 3 grosse Erfolgs-Karten pro Unterseite (4 Seiten x 3 = 12 Erfolge, komplett in size 2!)
+  int startIdx = (int)achPage * 3;
+  for (int row = 0; row < 3; row++) {
     int idx = startIdx + row;
     if (idx >= ACH_N) break;
     const AchDef &a = ACH_DEFS[idx];
     bool ok = (qAchMask & (1 << idx)) != 0;
-    int cy = 118 + row * 56;
+    int cy = 114 + row * 74;
     uint16_t mcol = ok ? gfx->color565(a.r, a.g, a.b) : gfx->color565(58, 66, 80);
-    gfx->fillRoundRect(58, cy, 350, 50, 12, ok ? gfx->color565(24, 38, 50) : cardBg);
-    gfx->drawRoundRect(58, cy, 350, 50, 12, ok ? mcol : cardBd);
+    gfx->fillRoundRect(50, cy, 366, 68, 14, ok ? gfx->color565(24, 38, 50) : cardBg);
+    gfx->drawRoundRect(50, cy, 366, 68, 14, ok ? mcol : cardBd);
 
     if (ok) {
-      fCirc(84, cy + 25, 14, mcol);
-      fStar(84, cy + 25, 7.5f, COL_BLACK);
+      fCirc(76, cy + 34, 16, mcol);
+      fStar(76, cy + 34, 8.5f, COL_BLACK);
     } else {
-      gfx->drawCircle(84, cy + 25, 14, mcol);
+      gfx->drawCircle(76, cy + 34, 16, mcol);
     }
 
     gfx->setTextSize(2);
-    gfx->setTextColor(ok ? COL_WHITE : gfx->color565(175, 185, 200));
-    gfx->setCursor(108, cy + 9);
+    gfx->setTextColor(ok ? COL_WHITE : gfx->color565(190, 200, 215));
+    gfx->setCursor(102, cy + 10);
     gfx->print(a.title);
-
-    gfx->setTextSize(1);
-    gfx->setTextColor(ok ? gfx->color565(155, 235, 190) : COL_GREY);
-    gfx->setCursor(108, cy + 31);
-    gfx->print(a.desc);
 
     char pbuf[14];
     if (ok) strcpy(pbuf, "OK");
@@ -1521,29 +1516,35 @@ static void drawAchievPage(uint32_t now) {
       uint16_t curP = min(achProgress(idx), a.target);
       snprintf(pbuf, sizeof(pbuf), "%u/%u", curP, a.target);
     }
-    int pw = (int)strlen(pbuf) * 6;
-    gfx->setTextSize(1);
+    int pw = (int)strlen(pbuf) * 12;
+    gfx->setTextSize(2);
     gfx->setTextColor(ok ? gold : COL_GREY);
-    gfx->setCursor(396 - pw, cy + 21);
+    gfx->setCursor(406 - pw, cy + 10);
     gfx->print(pbuf);
+
+    gfx->setTextSize(2);
+    gfx->setTextColor(ok ? gfx->color565(155, 235, 190) : COL_GREY);
+    gfx->setCursor(102, cy + 38);
+    gfx->print(a.desc);
   }
 
-  // Untere Steuerung: Unterseite wechseln + Extra / Farbe
+  // Untere Steuerung in grosser Schrift: Unterseite wechseln + Extra / Farbe
   char pgLbl[12];
-  snprintf(pgLbl, sizeof(pgLbl), "< %u/3 >", (unsigned)(achPage + 1));
-  drawBtn(92, 352, 88, 38, cardBg, gold, pgLbl, 1, COL_WHITE);
-  drawBtn(188, 352, 94, 38, cardBg, isAccUnlocked(1) ? gold : cardBd, ACC_NAMES[accIdx], 1, COL_WHITE);
-  drawBtn(290, 352, 88, 38, cardBg, accent, colLabel(), 1, COL_WHITE);
+  snprintf(pgLbl, sizeof(pgLbl), "< %u/4 >", (unsigned)(achPage + 1));
+  drawBtn(76, 342, 102, 46, cardBg, gold, pgLbl, 2, COL_WHITE);
+  drawBtn(186, 342, 102, 46, cardBg, isAccUnlocked(1) ? gold : cardBd, ACC_NAMES[accIdx], 2, COL_WHITE);
+  const char *cl = colLabel();
+  drawBtn(296, 342, 94, 46, cardBg, accent, cl, ((int)strlen(cl) * 12 <= 86) ? 2 : 1, COL_WHITE);
 
   drawNavArrowsAndDots(P_ACHIEV);
 }
 
 static void handleQuestConfirmTap(int x, int y, uint32_t now) {
-  if (hitRect(x, y, 114, 274, 238, 66)) {
+  if (hitRect(x, y, 104, 276, 258, 70)) {
     completeQuestSlot(confirmKind, confirmSlot, now);
-  } else if (hitRect(x, y, 80, 344, 148, 56)) {
+  } else if (hitRect(x, y, 76, 348, 152, 58)) {
     questConfirmActive = false;
-  } else if (hitRect(x, y, 238, 344, 148, 56)) {
+  } else if (hitRect(x, y, 238, 348, 152, 58)) {
     swapQuestSlot(confirmKind, confirmSlot);
   }
 }
@@ -1552,13 +1553,13 @@ static void handleQuestPageTap(int x, int y, uint32_t now) {
   (void)now;
   // Seitliche Pfeile < / >
   if (y >= 175 && y <= 290) {
-    if (x < 52) {
+    if (x < 44) {
       page = (uint8_t)((page + MAIN_PAGE_N - 1) % MAIN_PAGE_N);
       prevMainPage = page;
       updateBleStateChar();
       return;
     }
-    if (x > 414) {
+    if (x > 422) {
       page = (uint8_t)((page + 1) % MAIN_PAGE_N);
       prevMainPage = page;
       updateBleStateChar();
@@ -1568,8 +1569,8 @@ static void handleQuestPageTap(int x, int y, uint32_t now) {
 
   if (page == P_DAILY) {
     for (uint8_t s = 0; s < 3; s++) {
-      int cy = 124 + (int)s * 78;
-      if (hitRect(x, y, 56, cy, 354, 70)) {
+      int cy = 112 + (int)s * 82;
+      if (hitRect(x, y, 46, cy, 374, 76)) {
         if (!isDailySlotDone(s)) {
           confirmKind = 0;
           confirmSlot = s;
@@ -1586,24 +1587,24 @@ static void handleQuestPageTap(int x, int y, uint32_t now) {
     }
   } else if (page == P_WEEKLY || page == P_MONTHLY) {
     uint8_t kind = (page == P_WEEKLY) ? 1 : 2;
-    if (hitRect(x, y, 56, 176, 354, 114)) {
+    if (hitRect(x, y, 46, 158, 374, 132)) {
       if (!isQuestSlotDone(kind, 0)) {
         confirmKind = kind;
         confirmSlot = 0;
         questConfirmActive = true;
       }
-    } else if (isQuestSlotDone(kind, 0) && !hasValidTime() && hitRect(x, y, 118, 310, 230, 56)) {
+    } else if (isQuestSlotDone(kind, 0) && !hasValidTime() && hitRect(x, y, 118, 308, 230, 58)) {
       if (kind == 1) { qOffW = (qOffW + 1) % Q_WEEKLY_N; prefs.putUShort("qow", qOffW); }
       else { qOffM = (qOffM + 1) % Q_MONTHLY_N; prefs.putUShort("qom", qOffM); }
     }
   } else if (page == P_ACHIEV) {
-    if (hitRect(x, y, 88, 348, 96, 46)) {
-      achPage = (uint8_t)((achPage + 1) % 3);
-    } else if (hitRect(x, y, 186, 348, 98, 46)) {
+    if (hitRect(x, y, 72, 338, 110, 54)) {
+      achPage = (uint8_t)((achPage + 1) % 4);
+    } else if (hitRect(x, y, 184, 338, 108, 54)) {
       accIdx = nextUnlockedAcc(accIdx);
       prefs.putUChar("acc", accIdx);
       updateBleStateChar();
-    } else if (hitRect(x, y, 288, 348, 94, 46)) {
+    } else if (hitRect(x, y, 294, 338, 102, 54)) {
       colIdx = nextUnlockedColor(colIdx);
       prefs.putUChar("col", colIdx);
       updateBleStateChar();
