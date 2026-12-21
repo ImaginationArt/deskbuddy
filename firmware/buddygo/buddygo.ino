@@ -85,7 +85,7 @@ enum Page { P_EYES, P_DAILY, P_WEEKLY, P_MONTHLY, P_ACHIEV, P_SETTINGS, P_COUNT 
 static const int SHAPE_N = 4;   // Oval, Kreis, Kapsel, Katze
 static const int MOUTH_N = 7;   // Katze, Fledermaus, Laecheln, Grinsen, Zunge, Staunen, Flach
 static const char *SHAPE_NAMES[SHAPE_N] = {"Oval", "Kreis", "Kapsel", "Katze"};
-static const char *MOUTH_LABELS[MOUTH_N] = {"Katze", "Fledermaus", "Laecheln", "Grinsen", "Zunge", "Staunen", "Flach"};
+static const char *MOUTH_LABELS[MOUTH_N] = {"Katze", "Fledermaus", "L\303\244cheln", "Grinsen", "Zunge", "Staunen", "Flach"};
 
 // ---------------------------------------------------- Zustand
 Preferences prefs;
@@ -106,7 +106,7 @@ static uint16_t battMv = 0;
 static bool dayOverlayActive = false;
 static uint32_t dayOverlayAt = 0, lastGlobalTap = 0;
 static uint8_t lastTapPage = P_EYES;
-static const char *MON_FULL[12] = {"JANUAR", "FEBRUAR", "MAERZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"};
+static const char *MON_FULL[12] = {"JANUAR", "FEBRUAR", "M\303\204RZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"};
 static const char *WD_FULL[7] = {"SONNTAG", "MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG"};
 static bool emotionsOn = true, mouthOn = false, pupilOn = false;
 static float lid = 1.0f;
@@ -135,7 +135,7 @@ static const int ACH_N = 12;
 static const uint32_t LVL_XP[LVL_N] = {0, 100, 300, 600, 1000, 1500, 2100, 2800, 3600, 4500};
 static const char *LVL_TITLES[LVL_N] = {
   "Neugieriger Funken", "Alltags-Entdecker", "Sonnen-Sammler", "Herzens-Wanderer", "Freude-Schenker",
-  "Gluecks-Finder", "Licht-Bringer", "Seelen-Freund", "Welten-Laechler", "Quest-Legende"
+  "Gl\303\274cks-Finder", "Licht-Bringer", "Seelen-Freund", "Welten-L\303\244chler", "Quest-Legende"
 };
 static const char *ACC_NAMES[ACC_N] = {"Keins", "Krone", "Herzen", "Blume", "Halo"};
 static const uint8_t ACC_REQ_LVL[ACC_N] = {1, 2, 3, 5, 7};
@@ -154,7 +154,7 @@ static const AchDef ACH_DEFS[ACH_N] = {
   {"Wochen-Held",      "1. Wochen-Quest fertig",   1,  75, 230, 145},
   {"Monats-Meister",   "1. Monats-Quest fertig",   1, 255, 165,  55},
   {"Alltags-Starter",  "5 Aufgaben erledigt",      5, 100, 200, 255},
-  {"Fleissig dabei",   "15 Aufgaben erledigt",    15, 165, 120, 255},
+  {"Flei\303\237ig dabei",   "15 Aufgaben erledigt",    15, 165, 120, 255},
   {"Quest-Sammler",    "30 Aufgaben erledigt",    30, 255, 125, 175},
   {"3 aktive Tage",    "An 3 Tagen gequestet",     3,  90, 240, 185},
   {"7 aktive Tage",    "An 7 Tagen gequestet",     7, 255, 215,  70},
@@ -191,440 +191,440 @@ static const char *Q_DAILY[] PROGMEM = {
   "Geh heute 10 Minuten an der frischen Luft spazieren.",
   "Mach 5 Minuten lang ganz entspannt Schultern und Nacken locker.",
   "Nimm heute einmal bewusst die Treppe statt dem Aufzug.",
-  "Stell dich fuer 3 Minuten ans offene Fenster und atme tief durch.",
+  "Stell dich f\303\274r 3 Minuten ans offene Fenster und atme tief durch.",
   "Lauf eine kleine Extrarunde um den Block ohne Ziel.",
-  "Mach einen kurzen Spaziergang und achte nur auf Geraeusche.",
+  "Mach einen kurzen Spaziergang und achte nur auf Ger\303\244usche.",
   "Streck dich direkt nach dem Aufstehen einmal bis in die Zehen.",
-  "Geh heute in der Pause kurz vor die Tuer und tanke Tageslicht.",
+  "Geh heute in der Pause kurz vor die T\303\274r und tanke Tageslicht.",
   "Spaziere 15 Minuten lang in deinem liebsten Tempo ohne Handy.",
-  "Mach 10 Kniebeugen oder leichte Dehnuebungen zwischendurch.",
-  "Such dir draussen eine Bank und sitz einfach kurz in der Sonne.",
-  "Geh heute zu Fuss einkaufen oder erledige einen Weg zu Fuss.",
-  "Schuettel nach der Arbeit Arme und Beine 30 Sekunden aus.",
+  "Mach 10 Kniebeugen oder leichte Dehn\303\274bungen zwischendurch.",
+  "Such dir drau\303\237en eine Bank und sitz einfach kurz in der Sonne.",
+  "Geh heute zu Fu\303\237 einkaufen oder erledige einen Weg zu Fu\303\237.",
+  "Sch\303\274ttel nach der Arbeit Arme und Beine 30 Sekunden aus.",
   "Mach einen kurzen Abendspaziergang und schau in den Himmel.",
   "Steh heute jede Stunde einmal auf und geh ein paar Schritte.",
-  "Kreise deine Hand- und Fussgelenke ganz in Ruhe fuer 2 Minuten.",
-  "Lauf heute eine Strasse entlang, in der du selten bist.",
-  "Bleib draussen stehen und spuere Wind oder Sonne auf der Haut.",
+  "Kreise deine Hand- und Fu\303\237gelenke ganz in Ruhe f\303\274r 2 Minuten.",
+  "Lauf heute eine Stra\303\237e entlang, in der du selten bist.",
+  "Bleib drau\303\237en stehen und sp\303\274re Wind oder Sonne auf der Haut.",
   "Tanze zu genau einem Lieblingssong durch dein Zimmer.",
-  "Mach einen 10-Minuten-Walk waehrend du einen Podcast hoerst.",
-  "Geh heute eine Station frueher raus und lauf den Rest.",
-  "Lehn dich an eine Wand oder ein Gelaender und dehn den Ruecken.",
-  "Mach draussen 5 ganz bewusste tiefe Atemzuege in den Bauch.",
-  "Geh heute barfuss ueber Teppich, Gras oder kuehlen Boden.",
-  "Mach eine Mini-Wanderung im naechsten Gruen oder Park.",
+  "Mach einen 10-Minuten-Walk w\303\244hrend du einen Podcast h\303\266rst.",
+  "Geh heute eine Station fr\303\274her raus und lauf den Rest.",
+  "Lehn dich an eine Wand oder ein Gel\303\244nder und dehn den R\303\274cken.",
+  "Mach drau\303\237en 5 ganz bewusste tiefe Atemz\303\274ge in den Bauch.",
+  "Geh heute barfu\303\237 \303\274ber Teppich, Gras oder k\303\274hlen Boden.",
+  "Mach eine Mini-Wanderung im n\303\244chsten Gr\303\274n oder Park.",
   "Schau heute beim Gehen nach oben statt aufs Display.",
-  "Geh ein Stueck schneller fuer 3 Minuten und werde wieder langsam.",
+  "Geh ein St\303\274ck schneller f\303\274r 3 Minuten und werde wieder langsam.",
   "Mach eine kurze Yoga- oder Katzenbuckel-Dehnung auf dem Boden.",
-  "Trink ein Glas Wasser und geh dazu einmal durch alle Raeume.",
+  "Trink ein Glas Wasser und geh dazu einmal durch alle R\303\244ume.",
   "Mach einen kleinen Spaziergang kurz vor Sonnenuntergang.",
-  "Lauf heute ohne Kopfhoerer durch die Stadt oder Natur.",
-  "Leg die Haende in den Nacken und oeffne kurz deinen Brustkorb.",
-  "Such draussen nach dem naechsten Baum und schau ihm kurz zu.",
-  "Geh heute mittag einmal um ein Gebaeude oder einen Teich herum.",
-  "Mach 2 Minuten Wadenheben waehrend der Kaffee oder Tee zieht.",
+  "Lauf heute ohne Kopfh\303\266rer durch die Stadt oder Natur.",
+  "Leg die H\303\244nde in den Nacken und \303\266ffne kurz deinen Brustkorb.",
+  "Such drau\303\237en nach dem n\303\244chsten Baum und schau ihm kurz zu.",
+  "Geh heute mittag einmal um ein Geb\303\244ude oder einen Teich herum.",
+  "Mach 2 Minuten Wadenheben w\303\244hrend der Kaffee oder Tee zieht.",
   "Steig aufs Rad oder mach einen flotten 15-Minuten-Spaziergang.",
-  "Geh heute bewusst langsam, als haettest du alle Zeit der Welt.",
-  "Streck die Arme hoch zum Himmel und gaehn einmal herzhaft.",
-  "Mach eine kurze Atem-Pause auf dem Balkon oder vor der Haustuer.",
+  "Geh heute bewusst langsam, als h\303\244ttest du alle Zeit der Welt.",
+  "Streck die Arme hoch zum Himmel und g\303\244hn einmal herzhaft.",
+  "Mach eine kurze Atem-Pause auf dem Balkon oder vor der Haust\303\274r.",
   "Lauf heute einmal ans Wasser: Fluss, Bach, See oder Brunnen.",
-  "Leg dich fuer 3 Minuten flach auf den Ruecken und entspann alles.",
-  "Mach beim Zaehneputzen kurz Balance auf einem Bein.",
+  "Leg dich f\303\274r 3 Minuten flach auf den R\303\274cken und entspann alles.",
+  "Mach beim Z\303\244hneputzen kurz Balance auf einem Bein.",
   "Spaziere heute an einem Feld, Park oder einer Allee vorbei.",
-  "Geh nach dem Essen 10 Minuten locker umher fuer gute Laune.",
-  "Such heute draussen eine sonnige Ecke und bleib 5 Minuten.",
+  "Geh nach dem Essen 10 Minuten locker umher f\303\274r gute Laune.",
+  "Such heute drau\303\237en eine sonnige Ecke und bleib 5 Minuten.",
   "Lockere deine Kiefern und lass die Schultern bewusst sinken.",
-  "Geh heute einmal frueh morgens oder spaet abends kurz raus.",
+  "Geh heute einmal fr\303\274h morgens oder sp\303\244t abends kurz raus.",
   "Mach 5 tiefe Ausfallschritte links und rechts ganz ohne Eile.",
-  "Schau heute mindestens einmal weit in die Ferne fuer die Augen.",
-  "Lauf eine ungewohnte Abkuerzung oder Nebenstrasse auf dem Heimweg.",
-  "Steh auf, dreh dich zum Licht und laechle in die Luft.",
-  "Mach einen Mini-Spaziergang nur bis zur naechsten Kreuzung.",
-  "Lass dir heute fuer 5 Minuten frischen Wind um die Nase wehen.",
-  "Beweg dich heute fuer 10 Minuten genau so, wie es Spass macht.",
-  "Schlendere heute gemuetlich durch ein ruhiges Wohnviertel.",
+  "Schau heute mindestens einmal weit in die Ferne f\303\274r die Augen.",
+  "Lauf eine ungewohnte Abk\303\274rzung oder Nebenstra\303\237e auf dem Heimweg.",
+  "Steh auf, dreh dich zum Licht und l\303\244chle in die Luft.",
+  "Mach einen Mini-Spaziergang nur bis zur n\303\244chsten Kreuzung.",
+  "Lass dir heute f\303\274r 5 Minuten frischen Wind um die Nase wehen.",
+  "Beweg dich heute f\303\274r 10 Minuten genau so, wie es Spa\303\237 macht.",
+  "Schlendere heute gem\303\274tlich durch ein ruhiges Wohnviertel.",
   "Mach eine 3-Minuten-Pause mit Kreisen beider Schultern nach hinten.",
-  "Geh heute ein Stueck durchs Gruene und zaehle 5 Baeume.",
+  "Geh heute ein St\303\274ck durchs Gr\303\274ne und z\303\244hle 5 B\303\244ume.",
   "Steh beim Telefonieren auf und lauf entspannt hin und her.",
   "Mach heute eine kurze Stretch-Session vor dem Schlafengehen.",
-  "Geh raus, auch wenn das Wetter grau ist, fuer nur 5 Minuten.",
-  "Such draussen einen Punkt am Horizont und schau 1 Minute hin.",
+  "Geh raus, auch wenn das Wetter grau ist, f\303\274r nur 5 Minuten.",
+  "Such drau\303\237en einen Punkt am Horizont und schau 1 Minute hin.",
   "Mach heute einen langsamen Verdauungsspaziergang nach dem Lunch.",
-  "Streck jede Seite deines Koerpers sanft wie eine Katze.",
+  "Streck jede Seite deines K\303\266rpers sanft wie eine Katze.",
   "Lauf heute eine Runde um einen Spielplatz, Park oder Sportplatz.",
   "Atme 4 Sekunden ein, halte kurz, atme 6 Sekunden ruhig aus.",
-  "Geh heute einmal ueber Kopfsteinpflaster, Waldweg oder Schotter.",
-  "Setz dich heute fuer 5 Minuten draussen hin und schau einfach.",
-  "Mach heute 20 lockere Hampelmaenner oder marschiere auf der Stelle.",
+  "Geh heute einmal \303\274ber Kopfsteinpflaster, Waldweg oder Schotter.",
+  "Setz dich heute f\303\274r 5 Minuten drau\303\237en hin und schau einfach.",
+  "Mach heute 20 lockere Hampelm\303\244nner oder marschiere auf der Stelle.",
   "Spaziere heute einmal ohne Einkaufsliste an Schaufenstern vorbei.",
-  "Mach einen kurzen Frueh- oder Abendrundgang um das eigene Haus.",
-  "Oeffne zwei Fenster weit fuer frische Durchzug-Energie.",
-  "Schliesse die Augen beim Strecken und spuere jeden Muskel.",
+  "Mach einen kurzen Fr\303\274h- oder Abendrundgang um das eigene Haus.",
+  "\303\226ffne zwei Fenster weit f\303\274r frische Durchzug-Energie.",
+  "Schlie\303\237e die Augen beim Strecken und sp\303\274re jeden Muskel.",
   "Lass heute die Beine baumeln oder leg sie 5 Minuten hoch.",
-  "Mach ein Foto von etwas, das dich heute spontan zum Laecheln bringt.",
-  "Fotografiere ein schoenes Lichtspiel oder einen Schatten an der Wand.",
-  "Mach ein Bild von deinem Kaffee, Tee oder Lieblingsgetraenk.",
-  "Fotografiere eine Pflanze, Blume oder ein Blatt ganz aus der Naehe.",
+  "Mach ein Foto von etwas, das dich heute spontan zum L\303\244cheln bringt.",
+  "Fotografiere ein sch\303\266nes Lichtspiel oder einen Schatten an der Wand.",
+  "Mach ein Bild von deinem Kaffee, Tee oder Lieblingsgetr\303\244nk.",
+  "Fotografiere eine Pflanze, Blume oder ein Blatt ganz aus der N\303\244he.",
   "Mach ein Foto vom heutigen Himmel - egal ob blau, wolkig oder bunt.",
-  "Finde draussen deine heutige Lieblingsfarbe und fotografiere sie.",
+  "Finde drau\303\237en deine heutige Lieblingsfarbe und fotografiere sie.",
   "Mach ein lustiges oder niedliches Foto mit deinem Buddy auf dem Tisch.",
-  "Fotografiere ein interessantes altes Gebaeude, Tor oder Fenster.",
-  "Mach ein Foto von einem Tier: Hund, Katze, Vogel oder Kaefer.",
+  "Fotografiere ein interessantes altes Geb\303\244ude, Tor oder Fenster.",
+  "Mach ein Foto von einem Tier: Hund, Katze, Vogel oder K\303\244fer.",
   "Knipse heute ein Detail, an dem du sonst immer vorbeigehst.",
-  "Mach ein Foto von einer Spiegelung in einer Pfuetze oder Scheibe.",
-  "Fotografiere ein Schild mit einem witzigen oder schoenen Wort.",
+  "Mach ein Foto von einer Spiegelung in einer Pf\303\274tze oder Scheibe.",
+  "Fotografiere ein Schild mit einem witzigen oder sch\303\266nen Wort.",
   "Mach ein Bild von deinem aktuellen Ausblick aus dem Fenster.",
-  "Suche eine Tuer in einer besonderen Farbe und mach ein Foto.",
+  "Suche eine T\303\274r in einer besonderen Farbe und mach ein Foto.",
   "Fotografiere heute etwas Rundes, etwas Gelbes oder etwas Kleines.",
-  "Mach ein Abendlicht- oder Lampen-Foto fuer eine warme Stimmung.",
+  "Mach ein Abendlicht- oder Lampen-Foto f\303\274r eine warme Stimmung.",
   "Knipse eine Wolke, die aussieht wie ein Tier oder eine Figur.",
-  "Mach ein Foto von deinen Schuhen auf einem schoenen Untergrund.",
-  "Fotografiere ein Kunstwerk, Graffiti oder Strassenschild unterwegs.",
-  "Mach ein Bild von einem gemuetlichen Platz, den du heute siehst.",
-  "Fotografiere Regentropfen, Tau oder Glitzer auf einer Oberflaeche.",
+  "Mach ein Foto von deinen Schuhen auf einem sch\303\266nen Untergrund.",
+  "Fotografiere ein Kunstwerk, Graffiti oder Stra\303\237enschild unterwegs.",
+  "Mach ein Bild von einem gem\303\274tlichen Platz, den du heute siehst.",
+  "Fotografiere Regentropfen, Tau oder Glitzer auf einer Oberfl\303\244che.",
   "Mach ein Foto von deinem heutigen Lieblingssnack oder Essen.",
   "Finde drei gleiche Dinge nebeneinander und fotografiere sie.",
   "Mach ein Foto aus einer tiefen Perspektive, fast vom Boden aus.",
   "Fotografiere einen Baum oder Zweig gegen den hellen Himmel.",
-  "Mach ein Schwarz-Weiss-Foto von etwas ganz Alltaeglichem.",
-  "Knipse etwas Herzfoermiges, das dir heute zufaellig begegnet.",
-  "Mach ein Foto von deinem Arbeitsplatz mit kleiner Wohlfuehl-Deko.",
-  "Fotografiere eine Treppe, Gasse oder Bruecke mit schoenen Linien.",
+  "Mach ein Schwarz-Wei\303\237-Foto von etwas ganz Allt\303\244glichem.",
+  "Knipse etwas Herzf\303\266rmiges, das dir heute zuf\303\244llig begegnet.",
+  "Mach ein Foto von deinem Arbeitsplatz mit kleiner Wohlf\303\274hl-Deko.",
+  "Fotografiere eine Treppe, Gasse oder Br\303\274cke mit sch\303\266nen Linien.",
   "Mach ein Bild von einem Buch, Notizheft oder Stift, das du magst.",
-  "Fotografiere heute ein schoenes Muster in Holz, Stein oder Stoff.",
-  "Mach ein Foto von etwas, wofuer du heute dankbar sein kannst.",
-  "Knipse eine lustige Grimasse oder ein ehrliches Laecheln als Selfie.",
-  "Fotografiere ein Fahrrad, eine Bank oder eine alte Strassenlaterne.",
-  "Mach ein Bild von warmem Licht durch Vorhaenge oder Blaetter.",
-  "Finde die kleinste Blume in deiner Naehe und fotografiere sie.",
+  "Fotografiere heute ein sch\303\266nes Muster in Holz, Stein oder Stoff.",
+  "Mach ein Foto von etwas, wof\303\274r du heute dankbar sein kannst.",
+  "Knipse eine lustige Grimasse oder ein ehrliches L\303\244cheln als Selfie.",
+  "Fotografiere ein Fahrrad, eine Bank oder eine alte Stra\303\237enlaterne.",
+  "Mach ein Bild von warmem Licht durch Vorh\303\244nge oder Bl\303\244tter.",
+  "Finde die kleinste Blume in deiner N\303\244he und fotografiere sie.",
   "Mach ein Foto von deiner Lieblings-Tasse in Szene gesetzt.",
   "Fotografiere etwas Blaues und schicke es jemandem ohne Kommentar.",
   "Mach ein Foto von einem Weg, der dich neugierig macht.",
-  "Knipse eine schoene Schrift oder ein Plakat auf der Strasse.",
+  "Knipse eine sch\303\266ne Schrift oder ein Plakat auf der Stra\303\237e.",
   "Mach ein Foto von deinem Schatten in lustiger Pose.",
-  "Fotografiere heute ein Stueck Natur mitten in der Stadt.",
-  "Mach ein Bild von deinen Haenden mit einer warmen Tasse.",
+  "Fotografiere heute ein St\303\274ck Natur mitten in der Stadt.",
+  "Mach ein Bild von deinen H\303\244nden mit einer warmen Tasse.",
   "Fotografiere etwas Altes neben etwas ganz Modernem.",
-  "Mach ein Foto von einem ruhigen Moment nur fuer dein Album.",
-  "Finde draussen eine Zahl (Hausnummer, Uhr) und knipse sie kreativ.",
+  "Mach ein Foto von einem ruhigen Moment nur f\303\274r dein Album.",
+  "Finde drau\303\237en eine Zahl (Hausnummer, Uhr) und knipse sie kreativ.",
   "Mach ein Foto von etwas Rotem, das dir heute Kraft gibt.",
-  "Fotografiere den Sonnenstrahl, der irgendwo reinfaellt.",
+  "Fotografiere den Sonnenstrahl, der irgendwo reinf\303\244llt.",
   "Mach heute genau ein Foto, das deinen Tag perfekt beschreibt.",
   "Knipse eine Katze am Fenster oder einen Vogel auf dem Dach.",
   "Fotografiere einen Briefkasten, eine Klinke oder ein altes Schloss.",
-  "Mach ein Foto von einem Getraenk mit schoenem Schaum oder Eis.",
-  "Fotografiere draussen ein Moos-Polster, Stein oder Rinde ganz nah.",
-  "Mach ein Bild von deinem Buddy mit Blick ins Gruene oder Zimmer.",
+  "Mach ein Foto von einem Getr\303\244nk mit sch\303\266nem Schaum oder Eis.",
+  "Fotografiere drau\303\237en ein Moos-Polster, Stein oder Rinde ganz nah.",
+  "Mach ein Bild von deinem Buddy mit Blick ins Gr\303\274ne oder Zimmer.",
   "Fotografiere ein witziges Detail in einem Schaufenster.",
-  "Mach ein Foto in der Daemmerung, wenn die ersten Lichter angehen.",
-  "Knipse einen gemuetlichen Sessel, Kissen oder eine Decke daheim.",
-  "Fotografiere heute eine Bruecke, einen Steg oder ein Gelaender.",
-  "Mach ein Foto von etwas Gruenem, das frisch gewachsen ist.",
-  "Fotografiere eine schoene Tuerglocke oder ein Namensschild.",
-  "Mach heute drei schnelle Fotos in 1 Minute und waehl das beste.",
+  "Mach ein Foto in der D\303\244mmerung, wenn die ersten Lichter angehen.",
+  "Knipse einen gem\303\274tlichen Sessel, Kissen oder eine Decke daheim.",
+  "Fotografiere heute eine Br\303\274cke, einen Steg oder ein Gel\303\244nder.",
+  "Mach ein Foto von etwas Gr\303\274nem, das frisch gewachsen ist.",
+  "Fotografiere eine sch\303\266ne T\303\274rglocke oder ein Namensschild.",
+  "Mach heute drei schnelle Fotos in 1 Minute und w\303\244hl das beste.",
   "Knipse eine Kurve, einen Bogen oder eine Spirale im Alltag.",
   "Mach ein Foto vom Mond, einem Stern oder Abendrot am Himmel.",
   "Fotografiere dein aktuelles Lieblingsteil oder Accessoire.",
-  "Mach ein Bild von einer sauberen, aufgeraeumten kleinen Ecke.",
-  "Fotografiere ein Blatt im Wind oder am Boden in Herbst/Gruen.",
-  "Mach ein Foto von einer schoenen Verpackung, Karte oder Briefmarke.",
-  "Knipse eine Tuer, durch die du gern einmal schauen wuerdest.",
-  "Mach ein Foto von warmen Farben am Abend fuer spaeter.",
+  "Mach ein Bild von einer sauberen, aufger\303\244umten kleinen Ecke.",
+  "Fotografiere ein Blatt im Wind oder am Boden in Herbst/Gr\303\274n.",
+  "Mach ein Foto von einer sch\303\266nen Verpackung, Karte oder Briefmarke.",
+  "Knipse eine T\303\274r, durch die du gern einmal schauen w\303\274rdest.",
+  "Mach ein Foto von warmen Farben am Abend f\303\274r sp\303\244ter.",
   "Fotografiere heute ein kleines Detail, das fast niemand sieht.",
   "Mach ein Bild von deinem liebsten Ruheort heute.",
-  "Knipse heute ein Souvenir des Tages fuer deine eigene Galerie.",
-  "Fotografiere ein Laecheln - deins oder etwas, das so aussieht.",
-  "Besuche heute eine Strasse oder Ecke im Viertel, die du nicht kennst.",
+  "Knipse heute ein Souvenir des Tages f\303\274r deine eigene Galerie.",
+  "Fotografiere ein L\303\244cheln - deins oder etwas, das so aussieht.",
+  "Besuche heute eine Stra\303\237e oder Ecke im Viertel, die du nicht kennst.",
   "Hol dir heute deinen Kaffee oder ein Wasser in einem kleinen Laden.",
-  "Setz dich auf eine Parkbank in deiner Naehe, auf der du nie sitzt.",
-  "Schau heute kurz in eine Buecherei, Buchhandlung oder Leseecke.",
-  "Besuche einen kleinen Wochenmarkt, Baecker oder Tante-Emma-Laden.",
-  "Geh heute zu einem Aussichtspunkt, Huegel oder einer Bruecke nahebei.",
-  "Entdecke einen kleinen Innenhof, Durchgang oder Pfad in der Naehe.",
+  "Setz dich auf eine Parkbank in deiner N\303\244he, auf der du nie sitzt.",
+  "Schau heute kurz in eine B\303\274cherei, Buchhandlung oder Leseecke.",
+  "Besuche einen kleinen Wochenmarkt, B\303\244cker oder Tante-Emma-Laden.",
+  "Geh heute zu einem Aussichtspunkt, H\303\274gel oder einer Br\303\274cke nahebei.",
+  "Entdecke einen kleinen Innenhof, Durchgang oder Pfad in der N\303\244he.",
   "Geh an einem Brunnen oder Denkmal vorbei und lies die Inschrift.",
-  "Besuche heute fuer 5 Minuten einen ruhigen Garten, Park oder Wald.",
-  "Probier heute einen Tee, Snack oder ein Gebaeck aus einer neuen Ecke.",
-  "Schau in einen offenen Buecherschrank und stoeber zwei Minuten.",
-  "Geh heute bewusst zu einem anderen Baecker oder Supermarkt als sonst.",
-  "Lauf an einem Spielplatz oder Sportfeld vorbei und spuer die Energie.",
+  "Besuche heute f\303\274r 5 Minuten einen ruhigen Garten, Park oder Wald.",
+  "Probier heute einen Tee, Snack oder ein Geb\303\244ck aus einer neuen Ecke.",
+  "Schau in einen offenen B\303\274cherschrank und st\303\266ber zwei Minuten.",
+  "Geh heute bewusst zu einem anderen B\303\244cker oder Supermarkt als sonst.",
+  "Lauf an einem Spielplatz oder Sportfeld vorbei und sp\303\274r die Energie.",
   "Besuche einen Blumenladen oder schau einfach alle Farben an.",
   "Entdecke heute ein kleines Cafe oder einen Kiosk nur durch Vorbeigehen.",
-  "Such dir einen ruhigen Ort draussen und bleib dort 5 Minuten offline.",
+  "Such dir einen ruhigen Ort drau\303\237en und bleib dort 5 Minuten offline.",
   "Schau dir heute ein altes Rathaus, Kirche oder Fachwerkhaus an.",
   "Geh heute an einem Bahnhof, Hafen oder Kanal vorbei und schau kurz.",
-  "Besuche heute einen Schreibwarenladen oder schau schoene Karten an.",
-  "Nimm auf dem Rueckweg heute mal eine andere Strassenseite.",
+  "Besuche heute einen Schreibwarenladen oder schau sch\303\266ne Karten an.",
+  "Nimm auf dem R\303\274ckweg heute mal eine andere Stra\303\237enseite.",
   "Geh heute bis zum Ende einer Sackgasse oder kleinen Gasse.",
   "Entdecke einen besonderen Baum in deiner Umgebung und merk ihn dir.",
   "Besuche ein kleines Museum, eine Galerie oder schau ins Schaufenster.",
-  "Geh heute an einem Ort vorbei, an dem du frueher oft warst.",
-  "Finde in deiner Naehe den ruhigsten Sitzplatz unter freiem Himmel.",
+  "Geh heute an einem Ort vorbei, an dem du fr\303\274her oft warst.",
+  "Finde in deiner N\303\244he den ruhigsten Sitzplatz unter freiem Himmel.",
   "Lauf heute durch eine Passage oder Arkade, auch ohne zu kaufen.",
-  "Besuche heute einen Hofladen, Gemuesestand oder Teeladen.",
+  "Besuche heute einen Hofladen, Gem\303\274sestand oder Teeladen.",
   "Geh zu einer Haltestelle weiter und entdecke, was dort herum steht.",
-  "Schau heute abend in ein beleuchtetes Viertel oder eine Fussgaengerzone.",
-  "Besuche einen Ort mit Wasser ganz in deiner erreichbaren Naehe.",
-  "Steig auf eine hoehere Treppe oder Terrasse mit Blick ueber Daecher.",
+  "Schau heute abend in ein beleuchtetes Viertel oder eine Fu\303\237g\303\244ngerzone.",
+  "Besuche einen Ort mit Wasser ganz in deiner erreichbaren N\303\244he.",
+  "Steig auf eine h\303\266here Treppe oder Terrasse mit Blick \303\274ber D\303\244cher.",
   "Entdecke heute ein kleines Schild oder Stolperstein auf dem Gehweg.",
   "Schau kurz in ein Antiquariat, Second-Hand-Laden oder Flohmarkt.",
   "Geh heute einmal um einen ganzen Park oder Teich herum.",
-  "Finde ein neues Lieblingsplaetzchen in maximal 10 Minuten Entfernung.",
-  "Besuche heute eine ruhige Bank, Holzhuette oder einen Pavillon.",
+  "Finde ein neues Lieblingspl\303\244tzchen in maximal 10 Minuten Entfernung.",
+  "Besuche heute eine ruhige Bank, Holzh\303\274tte oder einen Pavillon.",
   "Geh bewusst an einem Ort vorbei, wo viel Vogelgezwitscher ist.",
-  "Such heute einen Platz mit Abendsonne in deiner unmittelbaren Naehe.",
+  "Such heute einen Platz mit Abendsonne in deiner unmittelbaren N\303\244he.",
   "Entdecke eine neue Abzweigung bei deinem gewohnten Spazierweg.",
-  "Schau heute bei einem Baecker nach einer Leckerei, die du selten isst.",
+  "Schau heute bei einem B\303\244cker nach einer Leckerei, die du selten isst.",
   "Besuche eine ruhige Ecke auf dem Campus, Hof oder Gemeindegarten.",
-  "Geh heute an einer Mauer mit schoenem Efeu oder Bluemen vorbei.",
+  "Geh heute an einer Mauer mit sch\303\266nem Efeu oder Blumen vorbei.",
   "Finde heute einen Briefkasten auf einem anderen Weg als gewohnt.",
   "Schau in ein kleines Kunsthandwerk- oder Keramik-Schaufenster.",
   "Besuche heute kurz einen Ort, der nach frischem Holz oder Brot riecht.",
-  "Lauf heute ueber eine Fussgaengerbruecke und schau kurz hinunter.",
-  "Entdecke heute ein Gebaeude-Jahr in einer alten Fassade.",
-  "Geh heute zu einem Platz mit schoenen alten Baeumen.",
-  "Nimm heute den etwas laengeren, aber viel grueneren Weg nach Hause.",
-  "Finde eine Ecke, in der man heute fast keinen Autoverkehr hoert.",
+  "Lauf heute \303\274ber eine Fu\303\237g\303\244ngerbr\303\274cke und schau kurz hinunter.",
+  "Entdecke heute ein Geb\303\244ude-Jahr in einer alten Fassade.",
+  "Geh heute zu einem Platz mit sch\303\266nen alten B\303\244umen.",
+  "Nimm heute den etwas l\303\244ngeren, aber viel gr\303\274neren Weg nach Hause.",
+  "Finde eine Ecke, in der man heute fast keinen Autoverkehr h\303\266rt.",
   "Schau dir heute einen kleinen Stadtteilplan oder Wanderweg-Tafel an.",
-  "Besuche heute einen Musik- oder Plattenladen oder hoer Strassenmusik.",
+  "Besuche heute einen Musik- oder Plattenladen oder h\303\266r Stra\303\237enmusik.",
   "Geh heute an einem Ort vorbei, der dich an Urlaub erinnert.",
-  "Such in deiner Umgebung nach einer schoenen alten Haus-Tuer.",
-  "Geh heute kurz ans Ufer, einen Steg oder ein Gelaender am Wasser.",
-  "Entdecke heute eine kleine Gruenanlage zwischen den Haeusern.",
-  "Besuche einen Ort mit viel Platz fuer weiten Blick in den Himmel.",
+  "Such in deiner Umgebung nach einer sch\303\266nen alten Haus-T\303\274r.",
+  "Geh heute kurz ans Ufer, einen Steg oder ein Gel\303\244nder am Wasser.",
+  "Entdecke heute eine kleine Gr\303\274nanlage zwischen den H\303\244usern.",
+  "Besuche einen Ort mit viel Platz f\303\274r weiten Blick in den Himmel.",
   "Schau heute an einer Pinnwand im Supermarkt oder Viertel vorbei.",
-  "Geh heute an einem Gewaechshaus, Balkon-Dschungel oder Beet vorbei.",
-  "Finde einen ruhigen Ort fuer deinen Nachmittagstee oder Wasser.",
-  "Geh heute einmal bewusst ueber einen Marktplatz oder Kirchplatz.",
+  "Geh heute an einem Gew\303\244chshaus, Balkon-Dschungel oder Beet vorbei.",
+  "Finde einen ruhigen Ort f\303\274r deinen Nachmittagstee oder Wasser.",
+  "Geh heute einmal bewusst \303\274ber einen Marktplatz oder Kirchplatz.",
   "Entdecke heute auf deinem Weg mindestens drei neue Details.",
   "Besuche eine kleine Backstube oder ein Eiscafe im Nachbarblock.",
   "Geh heute zu einem Ort, den du dir schon lange ansehen wolltest.",
   "Schau dir heute abend die Lichter eines belebten Platzes kurz an.",
   "Finde heute einen schattigen Pfad oder eine sonnige Mauer.",
-  "Besuche heute eine Ecke, die auch bei Regen gemuetlich aussieht.",
-  "Geh an einem Kindergarten oder Park vorbei und hoer kurz froehliche Stimmen.",
+  "Besuche heute eine Ecke, die auch bei Regen gem\303\274tlich aussieht.",
+  "Geh an einem Kindergarten oder Park vorbei und h\303\266r kurz fr\303\266hliche Stimmen.",
   "Entdecke ein kleines Denkmal, Brunnenfigur oder Sonnenuhr.",
-  "Such heute bewusst nach Schoenem in deinem eigenen Wohngebiet.",
-  "Geh heute durch eine ruhige Allee und spuere die Weite.",
+  "Such heute bewusst nach Sch\303\266nem in deinem eigenen Wohngebiet.",
+  "Geh heute durch eine ruhige Allee und sp\303\274re die Weite.",
   "Besuche heute einen Platz, an dem du tief durchatmen kannst.",
-  "Nimm dir vor, morgen noch einmal an einem schoenen Ort vorbeizugehen.",
-  "Schreib jemandem eine kurze Nachricht, warum du ihn oder sie schaetzt.",
+  "Nimm dir vor, morgen noch einmal an einem sch\303\266nen Ort vorbeizugehen.",
+  "Schreib jemandem eine kurze Nachricht, warum du ihn oder sie sch\303\244tzt.",
   "Mach heute einer fremden oder bekannten Person ein ehrliches Kompliment.",
-  "Bedanke dich heute besonders herzlich beim Kassierer, Fahrer oder Baecker.",
-  "Schenke heute drei Menschen unterwegs ein echtes, warmes Laecheln.",
-  "Ruf jemanden an, der sich ueber deine Stimme garantiert freut.",
+  "Bedanke dich heute besonders herzlich beim Kassierer, Fahrer oder B\303\244cker.",
+  "Schenke heute drei Menschen unterwegs ein echtes, warmes L\303\244cheln.",
+  "Ruf jemanden an, der sich \303\274ber deine Stimme garantiert freut.",
   "Schicke einem lieben Menschen ein lustiges Foto oder eine Erinnerung.",
-  "Halt heute jemandem freundlich die Tuer auf und wunsch einen schoenen Tag.",
-  "Leg jemandem zu Hause oder im Buero eine nette Mini-Notiz hin.",
+  "Halt heute jemandem freundlich die T\303\274r auf und wunsch einen sch\303\266nen Tag.",
+  "Leg jemandem zu Hause oder im B\303\274ro eine nette Mini-Notiz hin.",
   "Frage heute jemanden wirklich aufmerksam: Wie geht es dir eigentlich?",
   "Bring jemandem ohne Anlass einen Kaffee, Tee oder kleinen Snack mit.",
   "Lass heute beim Einkaufen oder im Verkehr jemanden freundlich vor.",
-  "Schreib einer Person aus frueheren Tagen ein kurzes: Hab an dich gedacht!",
-  "Lobe heute die Arbeit oder Muehe von jemandem in deiner Naehe.",
-  "Hoer heute einem Menschen ganz ohne Unterbrechung 5 Minuten zu.",
-  "Teile ein Lied, Video oder Buch, das jemandem heute Kraft geben koennte.",
+  "Schreib einer Person aus fr\303\274heren Tagen ein kurzes: Hab an dich gedacht!",
+  "Lobe heute die Arbeit oder M\303\274he von jemandem in deiner N\303\244he.",
+  "H\303\266r heute einem Menschen ganz ohne Unterbrechung 5 Minuten zu.",
+  "Teile ein Lied, Video oder Buch, das jemandem heute Kraft geben k\303\266nnte.",
   "Hilf heute jemandem bei einer kleinen Sache, bevor er danach fragt.",
   "Schicke deinen Eltern, Geschwistern oder Freunden eine liebe Sprachnachricht.",
-  "Hinterlasse in einem oeffentlichen Buch oder Cafe einen kleinen Grusszettel.",
-  "Wuensche heute dem Nachbarn oder Postboten einen wunderbaren Tag.",
-  "Sag einem Menschen ganz direkt danke fuer etwas, das sonst untergeht.",
+  "Hinterlasse in einem \303\266ffentlichen Buch oder Cafe einen kleinen Gru\303\237zettel.",
+  "W\303\274nsche heute dem Nachbarn oder Postboten einen wunderbaren Tag.",
+  "Sag einem Menschen ganz direkt danke f\303\274r etwas, das sonst untergeht.",
   "Stell jemandem ein Glas Wasser, Tee oder Obst einfach liebevoll hin.",
   "Schick jemandem heute drei ehrliche Dinge, die du an ihm magst.",
   "Gib heute an einem guten Ort ein kleines freundliches Trinkgeld.",
   "Erinnere jemanden daran, dass er heute schon genug geleistet hat.",
-  "Umarme heute jemanden aus deiner Familie oder Freundeskreis etwas laenger.",
-  "Schreib eine nette Bewertung fuer ein kleines Lieblingsgeschaeft.",
+  "Umarme heute jemanden aus deiner Familie oder Freundeskreis etwas l\303\244nger.",
+  "Schreib eine nette Bewertung f\303\274r ein kleines Lieblingsgesch\303\244ft.",
   "Nimm heute jemanden gedanklich in Schutz und verbreite keinen Tratsch.",
   "Lass jemandem den besseren Platz, Sitz oder Schattenplatz.",
   "Frag einen Kollegen oder Freund, ob du ihm heute etwas abnehmen kannst.",
   "Schenke einem Kind oder Haustier heute 5 Minuten volle Aufmerksamkeit.",
-  "Schicke einer gestressten Person ein beruhigendes Bild oder einen Gruss.",
-  "Bedanke dich heute beim Partner oder Mitbewohner fuer eine Kleinigkeit.",
+  "Schicke einer gestressten Person ein beruhigendes Bild oder einen Gru\303\237.",
+  "Bedanke dich heute beim Partner oder Mitbewohner f\303\274r eine Kleinigkeit.",
   "Teile heute etwas Leckeres, statt es allein zu essen.",
   "Schreib jemandem: Ich bin froh, dass es dich in meinem Leben gibt!",
-  "Gruesse heute auf der Strasse auch Menschen, an denen man sonst vorbei geht.",
-  "Nimm eine kleine Muell- oder Verpackungssache draussen kurz mit zum Eimer.",
+  "Gr\303\274\303\237e heute auf der Stra\303\237e auch Menschen, an denen man sonst vorbei geht.",
+  "Nimm eine kleine M\303\274ll- oder Verpackungssache drau\303\237en kurz mit zum Eimer.",
   "Empfehle jemandem ein Buch, Film oder Cafe von Herzen weiter.",
-  "Mach jemandem ein Foto von ihm selbst in einem schoenen Moment.",
-  "Schicke heute eine Postkarte oder plane einen kleinen Brief fuer jemanden.",
-  "Verzeihe heute jemandem eine kleine Ungeschicklichkeit sofort mit Laecheln.",
-  "Frag eine aeltere Person in deiner Naehe kurz, ob sie Hilfe braucht.",
-  "Schreib jemandem heute vor dem Schlafengehen: Schlaf gut und schoen!",
-  "Mach jemandem Mut fuer eine Aufgabe, die ihm gerade schwerfaellt.",
+  "Mach jemandem ein Foto von ihm selbst in einem sch\303\266nen Moment.",
+  "Schicke heute eine Postkarte oder plane einen kleinen Brief f\303\274r jemanden.",
+  "Verzeihe heute jemandem eine kleine Ungeschicklichkeit sofort mit L\303\244cheln.",
+  "Frag eine \303\244ltere Person in deiner N\303\244he kurz, ob sie Hilfe braucht.",
+  "Schreib jemandem heute vor dem Schlafengehen: Schlaf gut und sch\303\266n!",
+  "Mach jemandem Mut f\303\274r eine Aufgabe, die ihm gerade schwerf\303\244llt.",
   "Schenke heute beim Spazieren einem Tierfreund ein nettes Wort.",
-  "Bring eine Blume, ein schoenes Blatt oder Stein als Mini-Mitbringsel heim.",
+  "Bring eine Blume, ein sch\303\266nes Blatt oder Stein als Mini-Mitbringsel heim.",
   "Sag heute einmal mehr Bitte und Danke mit ganzem Herzen.",
-  "Schick einem Freund ein Meme, bei dem ihr sicher lachen muesst.",
+  "Schick einem Freund ein Meme, bei dem ihr sicher lachen m\303\274sst.",
   "Mach jemandem eine kleine Playlist oder schick 3 passende Songs.",
-  "Raeum fuer jemanden eine kleine Pflicht weg, damit er sich freut.",
-  "Erzaehle jemandem heute ehrlich, was dich an ihm inspiriert.",
+  "R\303\244um f\303\274r jemanden eine kleine Pflicht weg, damit er sich freut.",
+  "Erz\303\244hle jemandem heute ehrlich, was dich an ihm inspiriert.",
   "Lass heute beim Telefonieren dem anderen bewusst den ersten Raum.",
-  "Spende heute ein paar Cent oder einen kleinen Betrag fuer etwas Gutes.",
-  "Mach heute auf dem Tisch fuer jemanden ein kleines liebevolles Detail.",
-  "Schreib einer Person nach einem Treffen noch kurz: War sehr schoen mit dir!",
-  "Schenke heute jedem Missgeschick eines anderen ein sanftes Laecheln.",
+  "Spende heute ein paar Cent oder einen kleinen Betrag f\303\274r etwas Gutes.",
+  "Mach heute auf dem Tisch f\303\274r jemanden ein kleines liebevolles Detail.",
+  "Schreib einer Person nach einem Treffen noch kurz: War sehr sch\303\266n mit dir!",
+  "Schenke heute jedem Missgeschick eines anderen ein sanftes L\303\244cheln.",
   "Teile heute einen guten Tipp oder ein Rezept mit jemandem.",
   "Frag heute nach einem Projekt oder Hobby einer anderen Person nach.",
-  "Schreib jemandem eine kurze Motivation fuer den Rest der Woche.",
-  "Gib heute jemandem das Gefuehl, wirklich willkommen zu sein.",
-  "Stell eine Schale Wasser fuer Voegel oder Insekten draussen auf.",
-  "Mach heute bewusst Platz fuer andere auf dem Buergersteig mit Laecheln.",
-  "Schicke heute zwei Menschen hintereinander jeweils einen warmen Gruss.",
-  "Danke heute jemandem fuer seine Geduld oder Freundlichkeit.",
-  "Erwaehne eine gute Eigenschaft von jemandem in der Runde positiv.",
+  "Schreib jemandem eine kurze Motivation f\303\274r den Rest der Woche.",
+  "Gib heute jemandem das Gef\303\274hl, wirklich willkommen zu sein.",
+  "Stell eine Schale Wasser f\303\274r V\303\266gel oder Insekten drau\303\237en auf.",
+  "Mach heute bewusst Platz f\303\274r andere auf dem B\303\274rgersteig mit L\303\244cheln.",
+  "Schicke heute zwei Menschen hintereinander jeweils einen warmen Gru\303\237.",
+  "Danke heute jemandem f\303\274r seine Geduld oder Freundlichkeit.",
+  "Erw\303\244hne eine gute Eigenschaft von jemandem in der Runde positiv.",
   "Schenke heute deiner Oma, Opa, Tante oder Onkel eine kleine Aufmerksamkeit.",
   "Mach heute eine Sache richtig ordentlich, damit sich andere mitfreuen.",
   "Schreib einem Freund ein ehrliches: Wann sehen wir uns mal wieder?",
-  "Laechle heute jemanden an, der etwas muede oder gestresst wirkt.",
-  "Teile ein Kompliment ueber jemandes Stil, Lachen oder Idee.",
-  "Bereite jemandem heute eine kleine suesse oder gesunde Ueberraschung.",
+  "L\303\244chle heute jemanden an, der etwas m\303\274de oder gestresst wirkt.",
+  "Teile ein Kompliment \303\274ber jemandes Stil, Lachen oder Idee.",
+  "Bereite jemandem heute eine kleine s\303\274\303\237e oder gesunde \303\234berraschung.",
   "Sei heute genau der freundliche Mensch, dem du selbst gern begegnest.",
-  "Schicke einem Menschen heute einfach ein Herz ohne grossen Anlass.",
+  "Schicke einem Menschen heute einfach ein Herz ohne gro\303\237en Anlass.",
   "Geh heute freundlich und sanft mit jedem um - inklusive dir selbst.",
-  "Trinke heute in aller Ruhe ein grosses Glas Wasser mehr als gewohnt.",
-  "Nimm dir heute 10 Minuten Zeit fuer gar nichts - einfach nur sein.",
+  "Trinke heute in aller Ruhe ein gro\303\237es Glas Wasser mehr als gewohnt.",
+  "Nimm dir heute 10 Minuten Zeit f\303\274r gar nichts - einfach nur sein.",
   "Schreib abends 3 kleine Dinge auf, die heute gut geklappt haben.",
-  "Leg das Handy heute fuer 30 Minuten in ein anderes Zimmer.",
-  "Hoere ein Lieblingslied ganz bewusst von Anfang bis Ende mit geschlossenen Augen.",
+  "Leg das Handy heute f\303\274r 30 Minuten in ein anderes Zimmer.",
+  "H\303\266re ein Lieblingslied ganz bewusst von Anfang bis Ende mit geschlossenen Augen.",
   "Sprich heute mit dir selbst so liebevoll wie mit deinem besten Freund.",
-  "Mach heute eine kleine Ecke zu Hause ordentlich, nur fuer dein gutes Gefuehl.",
+  "Mach heute eine kleine Ecke zu Hause ordentlich, nur f\303\274r dein gutes Gef\303\274hl.",
   "Trink eine Tasse Tee oder Kaffee ganz langsam und ohne nebenbei zu tippen.",
   "Atme 5 Mal tief ein und lass beim Ausatmen eine Sorge einfach gehen.",
   "Sag heute einmal freundlich Nein zu etwas, das dich nur stresst.",
-  "Giess deine Pflanzen oder streichel ein Tier mit voller Ruhe.",
+  "Gie\303\237 deine Pflanzen oder streichel ein Tier mit voller Ruhe.",
   "Schreib einen Gedanken auf Papier, damit dein Kopf heute leichter wird.",
   "Mach heute 5 Minuten Augen-Pause weg von jedem Bildschirm.",
-  "Geniesse heute dein Essen ganz bewusst ohne Fernseher oder Handy.",
+  "Genie\303\237e heute dein Essen ganz bewusst ohne Fernseher oder Handy.",
   "Vergib dir selbst eine Kleinigkeit, die heute nicht perfekt lief.",
-  "Mach heute abend warmes, gedaempftes Licht an und komm sanft runter.",
-  "Laechle dich heute einmal kurz im Spiegel an und sag: Ich mach das gut.",
-  "Zieh dir heute etwas an, worin du dich rundum wohl und weich fuehlst.",
-  "Lass heute bewusst eine unwichtige Aufgabe fuer morgen liegen ohne Schuld.",
+  "Mach heute abend warmes, ged\303\244mpftes Licht an und komm sanft runter.",
+  "L\303\244chle dich heute einmal kurz im Spiegel an und sag: Ich mach das gut.",
+  "Zieh dir heute etwas an, worin du dich rundum wohl und weich f\303\274hlst.",
+  "Lass heute bewusst eine unwichtige Aufgabe f\303\274r morgen liegen ohne Schuld.",
   "Nimm heute drei tiefe Seufzer und entspann Kiefer und Stirn.",
-  "Lies heute 5 Seiten in einem Buch oder Magazin einfach zum Vergnuegen.",
-  "Hoere heute 5 Minuten lang Naturgeraeusche oder Regen zum Durchatmen.",
-  "Mach eine digitale Mini-Diaet: heute 1 Stunde keine Nachrichten checken.",
-  "Denke an eine Person oder Erinnerung, die dir sofort Waerme gibt.",
-  "Mach heute etwas nur fuer dich, ohne produktiv sein zu muessen.",
-  "Zaehl beim Einatmen bis 4 und beim Ausatmen langsam bis 6.",
-  "Schau dir heute drei schoene Fotos aus deinem eigenen Handy-Album an.",
-  "Bereite dir heute eine Mahlzeit oder ein Snack richtig schoen auf dem Teller zu.",
+  "Lies heute 5 Seiten in einem Buch oder Magazin einfach zum Vergn\303\274gen.",
+  "H\303\266re heute 5 Minuten lang Naturger\303\244usche oder Regen zum Durchatmen.",
+  "Mach eine digitale Mini-Di\303\244t: heute 1 Stunde keine Nachrichten checken.",
+  "Denke an eine Person oder Erinnerung, die dir sofort W\303\244rme gibt.",
+  "Mach heute etwas nur f\303\274r dich, ohne produktiv sein zu m\303\274ssen.",
+  "Z\303\244hl beim Einatmen bis 4 und beim Ausatmen langsam bis 6.",
+  "Schau dir heute drei sch\303\266ne Fotos aus deinem eigenen Handy-Album an.",
+  "Bereite dir heute eine Mahlzeit oder ein Snack richtig sch\303\266n auf dem Teller zu.",
   "Beende eine kleine 2-Minuten-Sache, die du schon lange vor dir herschiebst.",
-  "Schliesse heute fuer 3 Minuten die Augen und hoer auf deinen Herzschlag.",
-  "Nimm heute bewusst wahr, wie gut sich eine warme Dusche oder Haendewaschen anfuehlt.",
+  "Schlie\303\237e heute f\303\274r 3 Minuten die Augen und h\303\266r auf deinen Herzschlag.",
+  "Nimm heute bewusst wahr, wie gut sich eine warme Dusche oder H\303\244ndewaschen anf\303\274hlt.",
   "Schreibe heute eine einzige Sache auf, auf die du diese Woche stolz bist.",
   "Lass heute die Schultern sinken, immer wenn du deinen Buddy anschaust.",
-  "Mach dir heute abend frische Bettwaesche oder schuettle die Kissen gut auf.",
-  "Schalte heute fuer eine halbe Stunde alle Benachrichtigungen auf stumm.",
-  "Spuere beim naechsten Schritt ganz bewusst, wie deine Fuesse den Boden beruehren.",
+  "Mach dir heute abend frische Bettw\303\244sche oder sch\303\274ttle die Kissen gut auf.",
+  "Schalte heute f\303\274r eine halbe Stunde alle Benachrichtigungen auf stumm.",
+  "Sp\303\274re beim n\303\244chsten Schritt ganz bewusst, wie deine F\303\274\303\237e den Boden ber\303\274hren.",
   "Sag dir heute selbst: Ich muss heute nicht alles schaffen.",
   "Zieh heute einmal tief frischen Duft ein: Kaffee, Zitrone, Regen oder Seife.",
-  "Mach heute eine kurze Pause, BEVOR du komplett muede bist.",
-  "Schau heute einem Sonnenuntergang oder der Daemmerung fuer 3 Minuten zu.",
+  "Mach heute eine kurze Pause, BEVOR du komplett m\303\274de bist.",
+  "Schau heute einem Sonnenuntergang oder der D\303\244mmerung f\303\274r 3 Minuten zu.",
   "Ordne heute genau 5 Dateien, Fotos oder einen kleinen Stapel Papier.",
-  "Tu heute etwas Kreatives fuer 10 Minuten: kritzeln, malen oder summen.",
-  "Nimm dir vor, heute abend 20 Minuten frueher ins Bett zu gehen.",
-  "Goenn dir heute dein Lieblingsgetraenk in deiner schoensten Tasse.",
-  "Lass heute die Meinungen anderer einfach mal draussen vor der Tuer.",
-  "Denke heute an 3 Dinge an deinem Koerper, fuer die du dankbar bist.",
+  "Tu heute etwas Kreatives f\303\274r 10 Minuten: kritzeln, malen oder summen.",
+  "Nimm dir vor, heute abend 20 Minuten fr\303\274her ins Bett zu gehen.",
+  "G\303\266nn dir heute dein Lieblingsgetr\303\244nk in deiner sch\303\266nsten Tasse.",
+  "Lass heute die Meinungen anderer einfach mal drau\303\237en vor der T\303\274r.",
+  "Denke heute an 3 Dinge an deinem K\303\266rper, f\303\274r die du dankbar bist.",
   "Mach heute einen langsamen Start in den Tag ohne sofortiges Scrollen.",
-  "Summ oder sing heute unter der Dusche oder in der Kueche ein Lied.",
-  "Raeum heute Abend den Schreibtisch in 2 Minuten fuer morgen auf.",
-  "Mach heute eine Mini-Meditation: einfach 10 ruhige Atemzuege zaehlen.",
-  "Erlaube dir heute, auch mal albern oder vertraeumt zu sein.",
-  "Nimm heute eine schoene Erinnerung mit in den Schlaf statt Sorgen.",
-  "Lass heute Vergleiche mit anderen komplett los - dein Tempo zaehlt.",
-  "Spuere heute beim Lachen bewusst, wie leicht der Bauch sich anfuehlt.",
-  "Mach heute einen kleinen Wunschzettel nur mit schoenen Erlebnissen.",
-  "Putz heute kurz deinen Bildschirm oder die Brille fuer klaren Blick.",
-  "Atme draussen tief ein und denk an etwas, das gut werden wird.",
-  "Geniesse heute genau einen Moment voll und ganz ohne ihn zu bewerten.",
+  "Summ oder sing heute unter der Dusche oder in der K\303\274che ein Lied.",
+  "R\303\244um heute Abend den Schreibtisch in 2 Minuten f\303\274r morgen auf.",
+  "Mach heute eine Mini-Meditation: einfach 10 ruhige Atemz\303\274ge z\303\244hlen.",
+  "Erlaube dir heute, auch mal albern oder vertr\303\244umt zu sein.",
+  "Nimm heute eine sch\303\266ne Erinnerung mit in den Schlaf statt Sorgen.",
+  "Lass heute Vergleiche mit anderen komplett los - dein Tempo z\303\244hlt.",
+  "Sp\303\274re heute beim Lachen bewusst, wie leicht der Bauch sich anf\303\274hlt.",
+  "Mach heute einen kleinen Wunschzettel nur mit sch\303\266nen Erlebnissen.",
+  "Putz heute kurz deinen Bildschirm oder die Brille f\303\274r klaren Blick.",
+  "Atme drau\303\237en tief ein und denk an etwas, das gut werden wird.",
+  "Genie\303\237e heute genau einen Moment voll und ganz ohne ihn zu bewerten.",
   "Mach heute 5 Minuten Power-Napping oder einfach Augen ausruhen.",
-  "Schreibe einen kurzen Satz ueber das Beste an deinem heutigen Tag.",
-  "Streiche dir heute sanft ueber die Haende und danke ihnen fuer alles.",
+  "Schreibe einen kurzen Satz \303\274ber das Beste an deinem heutigen Tag.",
+  "Streiche dir heute sanft \303\274ber die H\303\244nde und danke ihnen f\303\274r alles.",
   "Lass heute einmal bewusst die Stille im Raum wirken ohne Musik.",
-  "Mach heute etwas Langsames mit den Haenden: kochen, falten oder pflanzen.",
-  "Sag heute innerlich Danke fuer dein Zuhause und dein gemuetliches Bett.",
-  "Goenne deinen Gedanken heute einfach mal Pause wie Wolken am Himmel.",
+  "Mach heute etwas Langsames mit den H\303\244nden: kochen, falten oder pflanzen.",
+  "Sag heute innerlich Danke f\303\274r dein Zuhause und dein gem\303\274tliches Bett.",
+  "G\303\266nne deinen Gedanken heute einfach mal Pause wie Wolken am Himmel.",
   "Nimm heute das Wetter genau so an, wie es ist, und mach das Beste draus.",
-  "Suche heute nach drei guten Gruenden, morgen froehlich aufzuwachen.",
-  "Leg heute vor dem Einschlafen das Handy ausser Reichweite vom Bett.",
-  "Spuere heute bewusst Waerme - von einer Decke, Sonne oder Tasse.",
-  "Erinnere dich heute: Kleine Schritte jeden Tag veraendern ganze Jahre.",
+  "Suche heute nach drei guten Gr\303\274nden, morgen fr\303\266hlich aufzuwachen.",
+  "Leg heute vor dem Einschlafen das Handy au\303\237er Reichweite vom Bett.",
+  "Sp\303\274re heute bewusst W\303\244rme - von einer Decke, Sonne oder Tasse.",
+  "Erinnere dich heute: Kleine Schritte jeden Tag ver\303\244ndern ganze Jahre.",
   "Mach heute deinen Frieden mit einem unperfekten Detail des Tages.",
-  "Atme ruhig ein, laechle dem DeskBuddy zu und sei lieb mit dir.",
-  "Danke dir selbst dafuer, dass du heute auf dich geachtet hast.",
+  "Atme ruhig ein, l\303\244chle dem DeskBuddy zu und sei lieb mit dir.",
+  "Danke dir selbst daf\303\274r, dass du heute auf dich geachtet hast.",
 };
 static const int Q_DAILY_N = sizeof(Q_DAILY) / sizeof(Q_DAILY[0]);
 
 static const char *Q_WEEKLY[] PROGMEM = {
-  "Mach diese Woche einen laengeren Spaziergang von mindestens 45 Minuten an einem schoenen Ort.",
-  "Fotografiere diese Woche an 5 Tagen je ein kleines schoenes Moment-Foto.",
+  "Mach diese Woche einen l\303\244ngeren Spaziergang von mindestens 45 Minuten an einem sch\303\266nen Ort.",
+  "Fotografiere diese Woche an 5 Tagen je ein kleines sch\303\266nes Moment-Foto.",
   "Besuche ein Cafe, einen Park oder ein Viertel, wo du lange nicht warst.",
   "Ruf diese Woche einen Menschen an, mit dem du schon lange mal sprechen wolltest.",
   "Mach diese Woche einen ganzen Abend lang 2 Stunden komplett bildschirmfrei.",
-  "Bereite ein leckeres Essen oder Dessert mit viel Liebe nur fuer dich oder andere zu.",
+  "Bereite ein leckeres Essen oder Dessert mit viel Liebe nur f\303\274r dich oder andere zu.",
   "Schreib jemandem diese Woche eine echte Karte oder einen handgeschriebenen Brief.",
-  "Mach eine kleine Foto-Safari: suche 5 schoene Tueren oder Pflanzen in der Naehe.",
+  "Mach eine kleine Foto-Safari: suche 5 sch\303\266ne T\303\274ren oder Pflanzen in der N\303\244he.",
   "Sortiere eine Schublade oder Ecke aus und spende/verschenke etwas Gutes.",
   "Schau dir diese Woche bewusst mindestens einen Sonnenaufgang oder Sonnenuntergang an.",
-  "Unternimm einen kleinen Ausflug ins Gruene: Wald, See, Fluss oder Feldweg.",
-  "Ueberrasche diese Woche jemanden mit einer kleinen, unerwarteten Aufmerksamkeit.",
+  "Unternimm einen kleinen Ausflug ins Gr\303\274ne: Wald, See, Fluss oder Feldweg.",
+  "\303\234berrasche diese Woche jemanden mit einer kleinen, unerwarteten Aufmerksamkeit.",
   "Probier diese Woche ein neues Rezept, einen neuen Tee oder ein neues Obst.",
-  "Mach 3 Mal diese Woche 10 Minuten Dehnung oder ruhige Bewegung fuer den Ruecken.",
-  "Besuche diese Woche eine Buecherei, Museum, Markt oder botanische Ecke.",
-  "Loesche 50 alte Screenshot- oder Muellfotos auf dem Handy und speichere 3 Lieblingsbilder.",
-  "Verbringe diese Woche bewusst eine Stunde draussen ganz ohne Kopfhoerer.",
-  "Mach jemandem diese Woche ein richtig ausfuehrliches, ehrliches Kompliment.",
-  "Leg dir eine neue Wohlfuehl-Playlist mit 10 Songs an, die dir gute Laune machen.",
+  "Mach 3 Mal diese Woche 10 Minuten Dehnung oder ruhige Bewegung f\303\274r den R\303\274cken.",
+  "Besuche diese Woche eine B\303\274cherei, Museum, Markt oder botanische Ecke.",
+  "L\303\266sche 50 alte Screenshot- oder M\303\274llfotos auf dem Handy und speichere 3 Lieblingsbilder.",
+  "Verbringe diese Woche bewusst eine Stunde drau\303\237en ganz ohne Kopfh\303\266rer.",
+  "Mach jemandem diese Woche ein richtig ausf\303\274hrliches, ehrliches Kompliment.",
+  "Leg dir eine neue Wohlf\303\274hl-Playlist mit 10 Songs an, die dir gute Laune machen.",
   "Geh diese Woche an einen Ort am Wasser und bleib dort 15 Minuten sitzen.",
   "Backe oder koche etwas und teile eine Portion mit Nachbarn, Freunden oder Kollegen.",
-  "Lies diese Woche ein gutes Stueck in einem Buch, das dich inspiriert.",
+  "Lies diese Woche ein gutes St\303\274ck in einem Buch, das dich inspiriert.",
   "Mach eine kleine Radtour oder einen Entdecker-Spaziergang durch Nachbarorte.",
-  "Ruf deine Familie oder enge Freunde an und frag nur nach ihren schoenen Erlebnissen.",
-  "Gestalte diese Woche eine kleine Ecke zu Hause besonders gemuetlich mit Licht oder Blume.",
+  "Ruf deine Familie oder enge Freunde an und frag nur nach ihren sch\303\266nen Erlebnissen.",
+  "Gestalte diese Woche eine kleine Ecke zu Hause besonders gem\303\274tlich mit Licht oder Blume.",
   "Mach 5 kreative Handy-Fotos nur zum Thema Schatten, Licht oder Spiegelung.",
   "Probiere diese Woche einmal morgens vor dem Handy 15 Minuten in Ruhe wach zu werden.",
-  "Sag diese Woche bei 3 Menschen ganz bewusst Danke fuer etwas Konkretes.",
+  "Sag diese Woche bei 3 Menschen ganz bewusst Danke f\303\274r etwas Konkretes.",
   "Besuche diese Woche einen kleinen lokalen Laden statt online zu bestellen.",
   "Schreib diese Woche eine kleine Liste mit 10 Dingen, auf die du dich freust.",
   "Mach diese Woche ein Picknick auf einer Bank, Wiese oder dem Wohnzimmerboden.",
   "Schicke 3 verschiedenen Freunden diese Woche ein ehrliches liebes Sprachmemo.",
-  "Beobachte diese Woche 15 Minuten lang draussen Tiere, Wolken oder Baeume.",
-  "Goenn dir diese Woche ein richtig langes Bad, Fussbad oder Wellness-Stunde daheim.",
+  "Beobachte diese Woche 15 Minuten lang drau\303\237en Tiere, Wolken oder B\303\244ume.",
+  "G\303\266nn dir diese Woche ein richtig langes Bad, Fu\303\237bad oder Wellness-Stunde daheim.",
   "Entdecke diese Woche einen neuen Wander-, Spazier- oder Radweg in deiner Umgebung.",
   "Mach diese Woche ein Erinnerungsfoto mit einem lieben Menschen zusammen.",
-  "Verzichte an einem Abend auf Nachrichten und hoere stattdessen Musik oder ein Hoerbuch.",
+  "Verzichte an einem Abend auf Nachrichten und h\303\266re stattdessen Musik oder ein H\303\266rbuch.",
   "Hilf diese Woche jemandem bei etwas Praktischem ohne Gegenleistung zu erwarten.",
-  "Kaufe oder pfluecke dir diese Woche selbst eine Blume oder kleine Gruenpflanze.",
+  "Kaufe oder pfl\303\274cke dir diese Woche selbst eine Blume oder kleine Gr\303\274npflanze.",
   "Mach diese Woche eine kleine Zeichen-, Bastel-, Foto- oder Schreibstunde.",
   "Geh diese Woche bewusst an einem neuen Ort spazieren und merk dir den Weg.",
   "Bring diese Woche etwas Kaputtes in Ordnung oder pflege deine Schuhe/Sachen.",
-  "Nimm dir diese Woche 30 Minuten fuer eine echte kleine Belohnung ganz ohne Eile.",
-  "Sammle diese Woche draussen einen schoenen Stein, ein Blatt oder eine Kastanie.",
-  "Mach diese Woche einen fruehen Morgenspaziergang, wenn draussen noch alles ruhig ist.",
-  "Erzaehle jemandem diese Woche von einem schoenen Erlebnis aus deiner Vergangenheit.",
-  "Probiere diese Woche eine neue Sport-, Yoga- oder Atemuebung aus.",
+  "Nimm dir diese Woche 30 Minuten f\303\274r eine echte kleine Belohnung ganz ohne Eile.",
+  "Sammle diese Woche drau\303\237en einen sch\303\266nen Stein, ein Blatt oder eine Kastanie.",
+  "Mach diese Woche einen fr\303\274hen Morgenspaziergang, wenn drau\303\237en noch alles ruhig ist.",
+  "Erz\303\244hle jemandem diese Woche von einem sch\303\266nen Erlebnis aus deiner Vergangenheit.",
+  "Probiere diese Woche eine neue Sport-, Yoga- oder Atem\303\274bung aus.",
   "Schenke diese Woche einer Sache oder einem Buch, das du liebst, eine neue Chance.",
-  "Geh diese Woche einmal allein ins Cafe, Eisdiele oder auf eine Bank und geniesse.",
-  "Schreib diese Woche jeden zweiten Tag einen einzigen Gluecks-Moment auf.",
-  "Raeum diese Woche deinen Rucksack, Tasche oder Schreibtisch komplett auf.",
-  "Schliesse die Woche mit einem Dankbarkeits-Spaziergang und einem Laecheln ab.",
+  "Geh diese Woche einmal allein ins Cafe, Eisdiele oder auf eine Bank und genie\303\237e.",
+  "Schreib diese Woche jeden zweiten Tag einen einzigen Gl\303\274cks-Moment auf.",
+  "R\303\244um diese Woche deinen Rucksack, Tasche oder Schreibtisch komplett auf.",
+  "Schlie\303\237e die Woche mit einem Dankbarkeits-Spaziergang und einem L\303\244cheln ab.",
 };
 static const int Q_WEEKLY_N = sizeof(Q_WEEKLY) / sizeof(Q_WEEKLY[0]);
 
 static const char *Q_MONTHLY[] PROGMEM = {
-  "Januar-Quest: Mach einen klaren Winterspaziergang und starte eine kleine Wohlfuehl-Gewohnheit.",
+  "Januar-Quest: Mach einen klaren Winterspaziergang und starte eine kleine Wohlf\303\274hl-Gewohnheit.",
   "Februar-Quest: Schicke 3 lieben Menschen eine handgeschriebene Karte oder echte Nachricht.",
-  "Maerz-Quest: Begruesse den Fruehling mit einem Foto der ersten Blueten und frischer Luft.",
-  "April-Quest: Entdecke bei Wind und Sonne einen ganz neuen Ort in deiner naeheren Region.",
-  "Mai-Quest: Verbringe einen ganzen Nachmittag draussen in der Natur mit Decke und Snack.",
-  "Juni-Quest: Mach eine abendliche Licht- oder Sonnenuntergangs-Tour und geniesse den Sommer.",
-  "Juli-Quest: Goenne dir ein echtes Mini-Abenteuer ans Wasser und ein Foto fuer die Ewigkeit.",
+  "M\303\244rz-Quest: Begr\303\274\303\237e den Fr\303\274hling mit einem Foto der ersten Bl\303\274ten und frischer Luft.",
+  "April-Quest: Entdecke bei Wind und Sonne einen ganz neuen Ort in deiner n\303\244heren Region.",
+  "Mai-Quest: Verbringe einen ganzen Nachmittag drau\303\237en in der Natur mit Decke und Snack.",
+  "Juni-Quest: Mach eine abendliche Licht- oder Sonnenuntergangs-Tour und genie\303\237e den Sommer.",
+  "Juli-Quest: G\303\266nne dir ein echtes Mini-Abenteuer ans Wasser und ein Foto f\303\274r die Ewigkeit.",
   "August-Quest: Lade Freunde oder Familie auf ein einfaches Treffen, Picknick oder Eis ein.",
   "September-Quest: Starte in den Herbst mit einem Waldspaziergang und einem guten neuen Buch.",
   "Oktober-Quest: Sammle bunte Herbstfarben auf Fotos ein und mach es daheim richtig warm.",
-  "November-Quest: Tu in der grauen Zeit jemandem eine grosse Freude und zuende ein Licht an.",
-  "Dezember-Quest: Blicke dankbar auf deine Erlebnisse zurueck und feiere dich mit Waerme.",
+  "November-Quest: Tu in der grauen Zeit jemandem eine gro\303\237e Freude und z\303\274nde ein Licht an.",
+  "Dezember-Quest: Blicke dankbar auf deine Erlebnisse zur\303\274ck und feiere dich mit W\303\244rme.",
 };
 static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
 
@@ -795,12 +795,86 @@ static void fStar(int cx, int cy, float R, uint16_t c) {
     fTri(cx, cy, px[i], py[i], px[j], py[j], c);
   }
 }
-static void drawCentered(const char *s, int size, int y, uint16_t col) {
-  int w = strlen(s) * 6 * size;
-  gfx->setTextSize(size);
+// 5x7 Bitmaps fuer deutsche Umlaute & Eszett (passend zur eingebauten Arduino_GFX Schrift)
+static const uint8_t UMLAUT_5X7[7][5] PROGMEM = {
+  {0x20, 0x55, 0x54, 0x55, 0x78},  // 0: ae (0xC3 0xA4)
+  {0x38, 0x45, 0x44, 0x45, 0x38},  // 1: oe (0xC3 0xB6)
+  {0x3C, 0x41, 0x40, 0x21, 0x7C},  // 2: ue (0xC3 0xBC)
+  {0x70, 0x29, 0x24, 0x29, 0x70},  // 3: Ae (0xC3 0x84)
+  {0x38, 0x45, 0x44, 0x45, 0x38},  // 4: Oe (0xC3 0x96)
+  {0x3C, 0x41, 0x40, 0x41, 0x3C},  // 5: Ue (0xC3 0x9C)
+  {0x7E, 0x01, 0x49, 0x4D, 0x32},  // 6: ss (0xC3 0x9F)
+};
+
+static int umlautGlyphIdx(uint8_t b2) {
+  switch (b2) {
+    case 0xA4: return 0;
+    case 0xB6: return 1;
+    case 0xBC: return 2;
+    case 0x84: return 3;
+    case 0x96: return 4;
+    case 0x9C: return 5;
+    case 0x9F: return 6;
+    default: return -1;
+  }
+}
+
+static int textVisualLen(const char *s) {
+  if (!s) return 0;
+  int len = 0;
+  const uint8_t *p = (const uint8_t *)s;
+  while (*p) {
+    if (p[0] == 0xC3 && p[1] != 0 && umlautGlyphIdx(p[1]) >= 0) {
+      p += 2;
+    } else if ((p[0] & 0xC0) == 0x80) {
+      p++;
+      continue;
+    } else {
+      p++;
+    }
+    len++;
+  }
+  return len;
+}
+
+static void drawUmlautGlyph(int x, int y, uint8_t gi, int sz, uint16_t col) {
+  if (gi >= 7) return;
+  for (int cx = 0; cx < 5; cx++) {
+    uint8_t bits = pgm_read_byte(&UMLAUT_5X7[gi][cx]);
+    for (int cy = 0; cy < 7; cy++) {
+      if ((bits >> cy) & 1) {
+        gfx->fillRect(x + cx * sz, y + cy * sz, sz, sz, col);
+      }
+    }
+  }
+}
+
+static void drawTextDE(int x, int y, const char *s, int sz, uint16_t col) {
+  if (!s) return;
+  int curX = x;
+  const uint8_t *p = (const uint8_t *)s;
+  gfx->setTextSize(sz);
   gfx->setTextColor(col);
-  gfx->setCursor(CX - w / 2, y);
-  gfx->print(s);
+  while (*p) {
+    if (p[0] == 0xC3 && p[1] != 0) {
+      int gi = umlautGlyphIdx(p[1]);
+      if (gi >= 0) {
+        drawUmlautGlyph(curX, y, (uint8_t)gi, sz, col);
+        curX += 6 * sz;
+        p += 2;
+        continue;
+      }
+    }
+    gfx->setCursor(curX, y);
+    gfx->write(*p);
+    curX += 6 * sz;
+    p++;
+  }
+}
+
+static void drawCentered(const char *s, int size, int y, uint16_t col) {
+  int w = textVisualLen(s) * 6 * size;
+  drawTextDE(CX - w / 2, y, s, size, col);
 }
 static String asciiClean(const String &in) {
   String out = "";
@@ -864,12 +938,9 @@ static void drawWrapped(const char *s, int size, uint16_t col, int maxc) {
 static void drawBtn(int x, int y, int w, int h, uint16_t fill, uint16_t border, const char *label, int txtSize, uint16_t txtCol) {
   gfx->fillRoundRect(x, y, w, h, 10, fill);
   gfx->drawRoundRect(x, y, w, h, 10, border);
-  int tw = strlen(label) * 6 * txtSize;
+  int tw = textVisualLen(label) * 6 * txtSize;
   int th = 8 * txtSize;
-  gfx->setTextSize(txtSize);
-  gfx->setTextColor(txtCol);
-  gfx->setCursor(x + (w - tw) / 2, y + (h - th) / 2);
-  gfx->print(label);
+  drawTextDE(x + (w - tw) / 2, y + (h - th) / 2, label, txtSize, txtCol);
 }
 static bool hitRect(int px, int py, int x, int y, int w, int h) {
   return px >= x && px < (x + w) && py >= y && py < (y + h);
@@ -900,7 +971,7 @@ static uint8_t nextUnlockedAcc(uint8_t curAcc) {
 }
 
 static const char *colLabel() {
-  static const char *PAL_NAMES[PAL_N] = {"Cyan", "Violett", "Gruen", "Orange", "Pink"};
+  static const char *PAL_NAMES[PAL_N] = {"Cyan", "Violett", "Gr\303\274n", "Orange", "Pink"};
   if (colIdx < PAL_N) return PAL_NAMES[colIdx];
   if (colIdx == PAL_N) return "Eigene";
   int si = colIdx - SPEC_COL_BASE;
@@ -1225,10 +1296,7 @@ static void drawTimerBadge(int x, int y, const char *txt, uint16_t col) {
   gfx->drawCircle(x + 8, y + 8, 7, col);
   gfx->drawLine(x + 8, y + 8, x + 8, y + 3, col);
   gfx->drawLine(x + 8, y + 8, x + 13, y + 8, col);
-  gfx->setTextSize(2);
-  gfx->setTextColor(col);
-  gfx->setCursor(x + 22, y + 1);
-  gfx->print(txt);
+  drawTextDE(x + 22, y + 1, txt, 2, col);
 }
 
 static void drawGoQuestHeader(int yPos = 38) {
@@ -1247,6 +1315,19 @@ static void drawGoQuestHeader(int yPos = 38) {
   fTri(cx - 2, cy - 4, cx - 2, cy + 4, cx + 5, cy, gold);
 }
 
+static String utf8TakeVisual(const String &word, int maxc, String &rest) {
+  int vis = 0;
+  unsigned int i = 0, n = word.length();
+  while (i < n && vis < maxc) {
+    uint8_t c = (uint8_t)word[i];
+    if (c == 0xC3 && i + 1 < n && umlautGlyphIdx((uint8_t)word[i + 1]) >= 0) i += 2;
+    else i++;
+    vis++;
+  }
+  rest = word.substring(i);
+  return word.substring(0, i);
+}
+
 static int wrapLinesToBuf(const char *s, int maxc, String outLines[6], int maxLines) {
   int n = 0;
   String cur_ = "", word = "";
@@ -1254,12 +1335,16 @@ static int wrapLinesToBuf(const char *s, int maxc, String outLines[6], int maxLi
   for (unsigned int i = 0; i < t.length(); i++) {
     char c = t[i];
     if (c != ' ') { word += c; continue; }
-    while ((int)word.length() > maxc) {
+    while (textVisualLen(word.c_str()) > maxc) {
       if (cur_.length()) { if (n < maxLines) outLines[n++] = cur_; cur_ = ""; }
-      if (n < maxLines) outLines[n++] = word.substring(0, maxc);
-      word = word.substring(maxc);
+      String rest = "";
+      String head = utf8TakeVisual(word, maxc, rest);
+      if (n < maxLines) outLines[n++] = head;
+      word = rest;
     }
-    if ((int)(cur_.length() + word.length() + (cur_.length() ? 1 : 0)) > maxc && cur_.length()) {
+    int curVis = textVisualLen(cur_.c_str());
+    int wordVis = textVisualLen(word.c_str());
+    if (curVis + wordVis + (cur_.length() ? 1 : 0) > maxc && cur_.length()) {
       if (n < maxLines) outLines[n++] = cur_;
       cur_ = word;
     } else if (word.length()) {
@@ -1290,20 +1375,17 @@ static void drawQuestCard(int x, int y, int w, int h, const char *text, int xp, 
   int maxC2 = (txtW - 16) / 12;
   int n2 = wrapLinesToBuf(text, maxC2, lines, 6);
   bool fits2 = (n2 <= maxLines2);
-  int totalLen = 0;
-  for (int i = 0; i < n2; i++) totalLen += (int)lines[i].length();
-  if ((int)strlen(text) > totalLen + n2 + 1) fits2 = false;
+  int totalVis = 0;
+  for (int i = 0; i < n2; i++) totalVis += textVisualLen(lines[i].c_str());
+  if (textVisualLen(text) > totalVis + n2 + 1) fits2 = false;
 
   int sz = fits2 ? 2 : 1;
   int maxC = fits2 ? maxC2 : ((txtW - 16) / 6);
   int n = wrapLinesToBuf(text, maxC, lines, 6);
   int lh = (sz == 2) ? ((n >= 4 && h < 90) ? 17 : ((n >= 5) ? 20 : 21)) : 11;
   int ty0 = y + (h - n * lh) / 2 + 1;
-  gfx->setTextSize(sz);
-  gfx->setTextColor(COL_WHITE);
   for (int i = 0; i < n; i++) {
-    gfx->setCursor(x + 10, ty0 + i * lh);
-    gfx->print(lines[i]);
+    drawTextDE(x + 10, ty0 + i * lh, lines[i].c_str(), sz, COL_WHITE);
   }
 
   // Rechte XP-Box mit Blitz (oder Haekchen + grosses OK wenn geschafft)
@@ -1428,9 +1510,9 @@ static void drawSingleQuestPage(uint8_t kind) {
     } else {
       drawBtn(123, 314, 220, 48, gfx->color565(12, 84, 46), green, "GESCHAFFT!", 2, COL_WHITE);
     }
-    drawCentered(kind == 1 ? "Stark diese Woche!" : "Grossartiger Monat!", 2, 374, COL_GREY);
+    drawCentered(kind == 1 ? "Stark diese Woche!" : "Gro\303\237artiger Monat!", 2, 374, COL_GREY);
   } else {
-    drawCentered("Tippen zum Bestaetigen", 2, 320, gfx->color565(145, 215, 255));
+    drawCentered("Tippen zum Best\303\244tigen", 2, 320, gfx->color565(145, 215, 255));
     char st[32];
     snprintf(st, sizeof(st), "LVL %d  |  %lu XP", questLevel(), (unsigned long)qXp);
     drawCentered(st, 2, 362, COL_GREY);
@@ -1461,7 +1543,7 @@ static void drawQuestConfirmOverlay() {
   gfx->setCursor(CX - lw / 2, 299);
   gfx->print("ERLEDIGT!");
 
-  drawBtn(80, 354, 144, 46, gfx->color565(24, 30, 42), backCol, "Zurueck", 2, backCol);
+  drawBtn(80, 354, 144, 46, gfx->color565(24, 30, 42), backCol, "Zur\303\274ck", 2, backCol);
   drawBtn(242, 354, 144, 46, gfx->color565(24, 30, 42), gfx->color565(84, 98, 120), "Tauschen", 2, COL_WHITE);
 }
 
@@ -1505,10 +1587,7 @@ static void drawAchievPage(uint32_t now) {
       gfx->drawCircle(76, cy + 34, 16, mcol);
     }
 
-    gfx->setTextSize(2);
-    gfx->setTextColor(ok ? COL_WHITE : gfx->color565(190, 200, 215));
-    gfx->setCursor(102, cy + 10);
-    gfx->print(a.title);
+    drawTextDE(102, cy + 10, a.title, 2, ok ? COL_WHITE : gfx->color565(190, 200, 215));
 
     char pbuf[14];
     if (ok) strcpy(pbuf, "OK");
@@ -1516,16 +1595,10 @@ static void drawAchievPage(uint32_t now) {
       uint16_t curP = min(achProgress(idx), a.target);
       snprintf(pbuf, sizeof(pbuf), "%u/%u", curP, a.target);
     }
-    int pw = (int)strlen(pbuf) * 12;
-    gfx->setTextSize(2);
-    gfx->setTextColor(ok ? gold : COL_GREY);
-    gfx->setCursor(406 - pw, cy + 10);
-    gfx->print(pbuf);
+    int pw = textVisualLen(pbuf) * 12;
+    drawTextDE(406 - pw, cy + 10, pbuf, 2, ok ? gold : COL_GREY);
 
-    gfx->setTextSize(2);
-    gfx->setTextColor(ok ? gfx->color565(155, 235, 190) : COL_GREY);
-    gfx->setCursor(102, cy + 38);
-    gfx->print(a.desc);
+    drawTextDE(102, cy + 38, a.desc, 2, ok ? gfx->color565(155, 235, 190) : COL_GREY);
   }
 
   // Untere Steuerung in grosser Schrift: Unterseite wechseln + Extra / Farbe
@@ -1534,7 +1607,7 @@ static void drawAchievPage(uint32_t now) {
   drawBtn(76, 342, 102, 46, cardBg, gold, pgLbl, 2, COL_WHITE);
   drawBtn(186, 342, 102, 46, cardBg, isAccUnlocked(1) ? gold : cardBd, ACC_NAMES[accIdx], 2, COL_WHITE);
   const char *cl = colLabel();
-  drawBtn(296, 342, 94, 46, cardBg, accent, cl, ((int)strlen(cl) * 12 <= 86) ? 2 : 1, COL_WHITE);
+  drawBtn(296, 342, 94, 46, cardBg, accent, cl, (textVisualLen(cl) * 12 <= 86) ? 2 : 1, COL_WHITE);
 
   drawNavArrowsAndDots(P_ACHIEV);
 }
@@ -2189,7 +2262,7 @@ static void drawDayOverlay(uint32_t now) {
     drawCentered("--", 10, 168, COL_WHITE);
     drawCentered("Zeit via Handy-App senden", 2, 298, COL_GREY);
   }
-  drawCentered("Tippen zum Schliessen", 1, 388, COL_GREY);
+  drawCentered("Tippen zum Schlie\303\237en", 1, 388, COL_GREY);
 }
 
 
@@ -2618,16 +2691,10 @@ static void processBlePending(uint32_t now) {
 static void drawTwoLineBtn(int x, int y, int w, int h, uint16_t fill, uint16_t border, const char *topLbl, const char *valLbl) {
   gfx->fillRoundRect(x, y, w, h, 10, fill);
   gfx->drawRoundRect(x, y, w, h, 10, border);
-  int tw1 = strlen(topLbl) * 6;
-  gfx->setTextSize(1);
-  gfx->setTextColor(gfx->color565(165, 175, 190));
-  gfx->setCursor(x + (w - tw1) / 2, y + 9);
-  gfx->print(topLbl);
-  int tw2 = strlen(valLbl) * 12;
-  gfx->setTextSize(2);
-  gfx->setTextColor(COL_WHITE);
-  gfx->setCursor(x + (w - tw2) / 2, y + 27);
-  gfx->print(valLbl);
+  int tw1 = textVisualLen(topLbl) * 6;
+  drawTextDE(x + (w - tw1) / 2, y + 9, topLbl, 1, gfx->color565(165, 175, 190));
+  int tw2 = textVisualLen(valLbl) * 12;
+  drawTextDE(x + (w - tw2) / 2, y + 27, valLbl, 2, COL_WHITE);
 }
 
 static void drawSettingsPage(uint32_t now) {
@@ -2637,7 +2704,7 @@ static void drawSettingsPage(uint32_t now) {
   uint16_t greenBd = gfx->color565(70, 220, 140);
 
   if (setPage == 0) {
-    drawCentered("QUESTBUDDY MENUE 1/2", 2, 42, accent);
+    drawCentered("QUESTBUDDY MEN\303\234 1/2", 2, 42, accent);
 
     const char *btLbl = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (BuddyGo)");
     drawBtn(73, 82, 320, 54, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
@@ -2654,12 +2721,12 @@ static void drawSettingsPage(uint32_t now) {
       drawCentered(statusMsg.c_str(), 2, 350, accent);
     } else if (battPresent) {
       char bmsg[32];
-      snprintf(bmsg, sizeof(bmsg), battCharging ? "Akku: %d%% (laedt)" : "Akku: %d%%", (int)battPct);
+      snprintf(bmsg, sizeof(bmsg), battCharging ? "Akku: %d%% (l\303\244dt)" : "Akku: %d%%", (int)battPct);
       drawCentered(bmsg, 2, 350, lowBattMode ? gfx->color565(245, 70, 75) : accent);
     } else {
       drawCentered(hasValidTime() ? "Zeit: Synchron" : "Unterwegs: Offline-Quests aktiv", 1, 354, COL_GREY);
     }
-    drawCentered("^ Aussehen | v Zurueck", 1, 384, COL_GREY);
+    drawCentered("^ Aussehen | v Zur\303\274ck", 1, 384, COL_GREY);
     drawCentered("BLE-Name: BuddyGo", 1, 402, COL_GREY);
   } else {
     drawCentered("AUSSEHEN 2/2", 2, 42, accent);
@@ -2677,8 +2744,8 @@ static void drawSettingsPage(uint32_t now) {
     drawTwoLineBtn(63, 170, 164, 60, cardBg, cardBd, "MUND-FORM", MOUTH_LABELS[mouthSel]);
     drawTwoLineBtn(239, 170, 164, 60, cardBg, accIdx ? accent : cardBd, "EXTRA", ACC_NAMES[accIdx]);
 
-    drawBtn(123, 254, 220, 54, cardBg, accent, "< Zurueck (1/2)", 2, COL_WHITE);
-    drawCentered("v Seite 1 | ^ Zurueck", 1, 388, COL_GREY);
+    drawBtn(123, 254, 220, 54, cardBg, accent, "< Zur\303\274ck (1/2)", 2, COL_WHITE);
+    drawCentered("v Seite 1 | ^ Zur\303\274ck", 1, 388, COL_GREY);
   }
 }
 
