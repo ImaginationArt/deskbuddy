@@ -72,6 +72,9 @@ static const Rgb PALETTE[] = {
   {90, 255, 150},   // Gruen
   {255, 170, 60},   // Orange
   {255, 110, 170},  // Pink
+  {255, 225, 45},   // Gelb
+  {255, 55, 65},    // Rot
+  {255, 255, 255},  // Weiss
 };
 static const int PAL_N = sizeof(PALETTE) / sizeof(PALETTE[0]);  // colIdx == PAL_N: eigene Farbe
 
@@ -127,7 +130,7 @@ static char bleCmdBuf[192] = {0};
 static volatile bool bleCmdPending = false;
 
 // ---------------------------------------------------- Cozy-RPG Quest-Zustand & Belohnungen
-static const int SPEC_COL_BASE = PAL_N + 1;  // 6=Gold, 7=Polarlicht, 8=Regenbogen
+static const int SPEC_COL_BASE = PAL_N + 1;  // 9=Gold, 10=Polarlicht, 11=Regenbogen
 static const int SPEC_COL_N = 3;
 static const int ACC_N = 5;                  // 0=Keins, 1=Krone, 2=Herzen, 3=Blume, 4=Halo
 static const int LVL_N = 10;
@@ -971,7 +974,7 @@ static uint8_t nextUnlockedAcc(uint8_t curAcc) {
 }
 
 static const char *colLabel() {
-  static const char *PAL_NAMES[PAL_N] = {"Cyan", "Violett", "Gr\303\274n", "Orange", "Pink"};
+  static const char *PAL_NAMES[PAL_N] = {"Cyan", "Violett", "Gr\303\274n", "Orange", "Pink", "Gelb", "Rot", "Wei\303\237"};
   if (colIdx < PAL_N) return PAL_NAMES[colIdx];
   if (colIdx == PAL_N) return "Eigene";
   int si = colIdx - SPEC_COL_BASE;
