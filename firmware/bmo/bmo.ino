@@ -1,5 +1,5 @@
 // ===================================================================
-//  BMO - Firmware 1.0 fuer ESP32-2432S028 ("CYD" 2.8" Dual-USB, 320x240)
+//  BMO (DE/EN) - Firmware 1.0 fuer ESP32-2432S028 ("CYD" 2.8" Dual-USB, 320x240)
 //  Classic Adventure-Time BMO Gesicht + Cozy-RPG Quests (429),
 //  Wochenkalender, Doppeltipp-Tag, 28 Doodle Mood Sprites & 365 Sprueche
 //
@@ -71,6 +71,12 @@ static const Rgb PALETTE[] = {
 static const char *PAL_NAMES[5] = {"BMO Mint", "Himmel", "Retro", "Creme", "Rosa"};
 static const int PAL_N = sizeof(PALETTE) / sizeof(PALETTE[0]);
 
+static uint8_t lang = 0;             // 0 = Deutsch, 1 = English
+static bool langSetupActive = false; // Erststart-Sprachauswahl nach dem Flashen
+static inline const char *tr(const char *de, const char *en) {
+  return (lang == 1) ? en : de;
+}
+
 enum Expr {
   E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS,
   E_SURPRISED, E_SKEPTIC, E_SLEEPY, E_ANGRY, E_SAD,
@@ -86,6 +92,29 @@ static const char *MOUTH_LABELS[MOUTH_N] = {"BMO-Smile", "BMO-Grins", "BMO-Lach"
 static const char *TONE_LABELS[3] = {"Demotiv.", "Lieb", "Gemischt"};
 static const uint8_t BRI_VALS[3] = {75, 155, 255};
 static const char *BRI_LABELS[3] = {"Eco", "Mittel", "Hell"};
+static const char *PAL_NAMES_EN[5] = {"BMO Mint", "Sky", "Retro", "Cream", "Rose"};
+static const char *SHAPE_NAMES_EN[SHAPE_N] = {"BMO", "Oval", "Capsule", "Cat"};
+static const char *MOUTH_LABELS_EN[MOUTH_N] = {"BMO-Smile", "BMO-Grin", "BMO-Laugh", "BMO-Line", "BMO-Joy", "Cat", "Wow"};
+static const char *TONE_LABELS_EN[3] = {"Demotiv.", "Kind", "Mixed"};
+static const char *BRI_LABELS_EN[3] = {"Eco", "Medium", "Bright"};
+static const char *LVL_TITLES_EN[10] = {"Curious Spark", "Daily Explorer", "Sun Collector", "Heart Wanderer", "Joy Giver", "Luck Finder", "Light Bringer", "Soul Friend", "World Smiler", "BMO Legend"};
+static const char *ACC_NAMES_EN[5] = {"None", "Crown", "Hearts", "Flower", "Halo"};
+static const char *SPEC_COL_NAMES_EN[3] = {"Gold", "Aurora", "Rainbow"};
+static const char *BADGE_NAMES_EN[6] = {"Start", "Week", "Month", "5x", "3 Days", "Heart"};
+static const char *MON_EN[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+static const char *MON_FULL_EN[12] = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
+static const char *WD_EN[7] = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
+static const char *WD_FULL_EN[7] = {"SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"};
+static const char *WD_MO_EN[7] = {"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"};
+static const char * const PRESET_MOODS_EN[] PROGMEM = {
+  "I'm fine", "Hey!", "Need coffee", "Need vacation",
+  "F*ck You", "Weekend!", "Off work yet?", "Social battery",
+  "In focus", "Nailed it", "Too tired", "No thanks",
+  "Self-care", "I give up.", "Wide awake.", "Get out",
+  "All good!", "Brain loading...", "Innocent...", "Stay cool",
+  "Haha!", "Shhh!", "Love you", "Overwhelmed",
+  "Rock'n'Roll!", "Blehh!", "Flowers for you", "Big hug",
+};
 static const char *DRV_LABELS[4] = {"ILI9341", "ST7789 IPS", "ST7789", "ILI IPS"};
 static const char *TFLIP_LABELS[8] = {"Normal", "Flip X", "Flip Y", "Flip XY", "Swap", "Sw+X", "Sw+Y", "Sw+XY"};
 
@@ -4208,20 +4237,1012 @@ static const char *Q_WEEKLY[] PROGMEM = {
 static const int Q_WEEKLY_N = sizeof(Q_WEEKLY) / sizeof(Q_WEEKLY[0]);
 
 static const char *Q_MONTHLY[] PROGMEM = {
-  "Januar-Quest: Mach einen klaren Winterspaziergang und starte eine kleine Wohlfuehl-Gewohnheit.",
-  "Februar-Quest: Schicke 3 lieben Menschen eine handgeschriebene Karte oder echte Nachricht.",
-  "Maerz-Quest: Begruesse den Fruehling mit einem Foto der ersten Blueten und frischer Luft.",
-  "April-Quest: Entdecke bei Wind und Sonne einen ganz neuen Ort in deiner naeheren Region.",
-  "Mai-Quest: Verbringe einen ganzen Nachmittag draussen in der Natur mit Decke und Snack.",
-  "Juni-Quest: Mach eine abendliche Licht- oder Sonnenuntergangs-Tour und geniesse den Sommer.",
-  "Juli-Quest: Goenne dir ein echtes Mini-Abenteuer ans Wasser und ein Foto fuer die Ewigkeit.",
-  "August-Quest: Lade Freunde oder Familie auf ein einfaches Treffen, Picknick oder Eis ein.",
-  "September-Quest: Starte in den Herbst mit einem Waldspaziergang und einem guten neuen Buch.",
-  "Oktober-Quest: Sammle bunte Herbstfarben auf Fotos ein und mach es daheim richtig warm.",
-  "November-Quest: Tu in der grauen Zeit jemandem eine grosse Freude und zuende ein Licht an.",
-  "Dezember-Quest: Blicke dankbar auf deine Erlebnisse zurueck und feiere dich mit Waerme.",
+  "Mach einen langen Spaziergang an der frischen Luft und starte eine kleine Wohlfuehl-Gewohnheit.",
+  "Schicke 3 lieben Menschen eine handgeschriebene Karte oder eine richtig herzliche Nachricht.",
+  "Geh bewusst mit offenen Augen raus und fotografiere 5 kleine Natur-Highlights deiner Umgebung.",
+  "Entdecke in diesem Monat einen ganz neuen Ort oder Ausflugspunkt in deiner naeheren Region.",
+  "Verbringe einen ganzen Nachmittag ohne Zeitdruck draussen in der Natur mit Snack und Ruhe.",
+  "Mach eine abendliche Lichter- oder Sonnenuntergangs-Tour und geniesse die Stimmung.",
+  "Goenne dir ein echtes Mini-Abenteuer ans Wasser, in den Wald oder auf einen schoenen Aussichtspunkt.",
+  "Lade Freunde oder Familie auf ein einfaches Treffen, einen Kaffee oder ein Picknick ein.",
+  "Verbinde einen ruhigen Spaziergang im Gruenen mit einer Stunde fuer ein gutes Buch oder Hoerbuch.",
+  "Sammle diesen Monat besondere Farben und Lieblingsmomente auf Fotos und mach es dir daheim gemuetlich.",
+  "Tu diesen Monat jemandem ganz ueberraschend eine grosse Freude und schenke echte Aufmerksamkeit.",
+  "Blicke dankbar auf deine schoensten Erlebnisse der letzten Zeit zurueck und feiere dich selbst.",
 };
 static const int Q_MONTHLY_N = sizeof(Q_MONTHLY) / sizeof(Q_MONTHLY[0]);
+
+static const char * const SARK_EN[] PROGMEM = {
+  "Today is the first day of the rest of your inbox.",
+  "Work hard so your boss can test a cooler coffee machine.",
+  "Teamwork means someone else shares the blame.",
+  "If plan A fails, the alphabet has 25 more sighs left.",
+  "Early birds get the worm. Sleepyheads get extra pillow.",
+  "Motivation is just a rumor spread by Monday mornings.",
+  "You are not lazy. You are in energy-saving mode.",
+  "A meeting is a great place to practice nodding calmly.",
+  "Never give up. Except before the very first coffee.",
+  "Coffee does not ask questions. Coffee understands.",
+  "Good news: Friday exists. Bad news: so does Tuesday.",
+  "Be the reason someone closes their laptop on time.",
+  "Your to-do list believes in you more than physics does.",
+  "Multitasking: messing up several tabs simultaneously.",
+  "Procrastination is just giving tomorrow a fun hobby.",
+  "Stay calm. Nobody else has read the manual either.",
+  "A clean desk is a sign of a freshly crashed PC.",
+  "Not every email needs a reply. Some need silence.",
+  "Dream big, nap bigger, set two alarms just in case.",
+  "You cannot please everyone. You are not free pizza.",
+  "My bed is a magical place where I remember all tasks.",
+  "Success is just failure that took a coffee break.",
+  "Keep your standards low and your snack drawer full.",
+  "I am on a seafood diet. I see food, then lose focus.",
+  "Some days you are the bug. Most days the windshield.",
+  "Patience is pretending to love the spinning wheel.",
+  "If at first you do not succeed, try rebooting twice.",
+  "That sounded way easier inside my morning shower.",
+  "Hard work pays off later. Laziness pays off right now.",
+  "I do not rise and shine. I caffeinate and hope.",
+  "A quick call rarely lasts less than forty minutes.",
+  "Calendar invites are just polite ambush attempts.",
+  "Good ideas come at 3 AM and vanish by 7:05 AM.",
+  "Deadlines make the impossible merely chaotic.",
+  "Deadline: the day panic suddenly gets called hustle.",
+  "I survived another meeting that could be an email.",
+  "Life is short. Smile while you still have Wi-Fi.",
+  "Error 404: Monday motivation could not be found.",
+  "Do not worry about tomorrow. Today has plenty.",
+  "My brain has 47 tabs open and 3 play elevator music.",
+  "Take life one deep sigh at a time.",
+  "I am not arguing. I am explaining why I am right.",
+  "Silence is golden. Unless the kids go suspiciously quiet.",
+  "Exercise? I thought you said extra fries.",
+  "If nothing goes right, go left toward the bakery.",
+  "Perfection takes time. Good enough goes home at five.",
+  "Productivity peaks right after the boss leaves.",
+  "I love deadlines. Especially the swoosh as they pass.",
+  "Behind every great person is a tired espresso mug.",
+  "No alarm clock is loud enough for pure reluctance.",
+  "My favorite coworker is the muted microphone icon.",
+  "Act busy: frown slightly while holding a sticky note.",
+  "The light at the end of the tunnel is a Zoom call.",
+  "Confidence is walking in late holding iced coffee.",
+  "Some clouds have silver linings. Others just rain.",
+  "Why do it today when tomorrow has more caffeine?",
+  "I am fluent in sarcasm and keyboard shortcuts.",
+  "Adulting is mostly asking what is for dinner forever.",
+  "My spirit animal is a Wi-Fi bar dropping to one.",
+  "Restarts always help. For humans it is called a nap.",
+  "Out of office is my favorite three-word poem.",
+  "Do not follow my path. I am winging this completely.",
+  "I started with zero motivation and kept my streak.",
+  "My patience ran out ten tabs ago.",
+  "Please hold while I pretend to look into that.",
+  "A balanced diet is a cookie in both hands.",
+  "Common sense is a flower not blooming in every cube.",
+  "I gave 100 percent this week: 12 Mon, 28 Tue, 60 Fri.",
+  "Do not tell me the sky is the limit. I need a nap.",
+  "Every expert started by pressing Ctrl+Z frantically.",
+  "My calendar is packed with tiny optimistic lies.",
+  "I am allergic to mornings and unscheduled calls.",
+  "Good vibes only. And maybe extra chocolate.",
+  "Life is like a printer: jammed right before launch.",
+  "Nothing spoils a good Friday like noticing it is Wed.",
+  "I am saving all my energy for weekend lounging.",
+  "If you wait until last minute, it takes one minute.",
+  "Keep calm and blame the browser cache.",
+  "Today's forecast: 99% chance of checking the clock.",
+  "I tried to be normal once. Worst two minutes ever.",
+  "My phone battery lasts longer than my focus span.",
+  "Great minds think alike. Tired minds forget why.",
+  "Running late counts as cardio if you jog fast.",
+  "I need a six-month holiday twice a year.",
+  "My desk is not messy. It is an open filing system.",
+  "Some people bring joy wherever they go. Others leave.",
+  "Do not judge me before my second mug of coffee.",
+  "It is not a bug. It is a surprise learning moment.",
+  "I read the terms and conditions. Just kidding, nobody does.",
+  "Stay humble. Gravity still works on coffee mugs.",
+  "Time flies when you stare blankly at spreadsheets.",
+  "I am not ignoring you. I am prioritizing my snacks.",
+  "Maybe today will be easy. Said nobody on Monday.",
+  "Brain status: buffering at 2 percent since sunrise.",
+  "I would agree with you, then we would both be tired.",
+  "My wallet is like an onion. Opening it makes me cry.",
+  "Great ideas need quiet. So please keep it down.",
+  "The secret to youth is lying about your bedtime.",
+  "I have plenty of ideas. Most involve going home.",
+  "Do not let anyone dim your light. Save electricity.",
+  "Read first, click second. Except for discount codes.",
+  "My favorite sport is jumping to wild conclusions.",
+  "Morning is strictly reserved for warming up slowly.",
+  "Even strong espresso hits its limit on Mondays.",
+  "I asked for a sign. The printer said Paper Jam.",
+  "Today is improvised. On a resume, call it agile.",
+  "Someday we will laugh about this. Today just sigh.",
+  "I am fine. Just running on fumes and pure willpower.",
+  "Zero expectations equal endless pleasant surprises.",
+  "I reached my daily peak just unlocking the front door.",
+  "Epic thriller today? More like a cozy silent film.",
+  "Ready for greatness. Right after a quick power nap.",
+  "Some problems fix themselves if you do not touch them.",
+  "My comfort zone cost good money to decorate.",
+  "The journey is the goal. Too bad there is traffic.",
+  "Everything can wait except the very first sip.",
+  "Everything flows. Mostly straight into the trash bin.",
+  "A good mood can always be bribed with warm pastry.",
+  "Life is too short for ugly, endless to-do lists.",
+  "My password is strong. My mornings are fragile.",
+  "Smile today. Tomorrow might have a software update.",
+  "Do not rush. The email will still be dull at 4 PM.",
+  "I am not stubborn. My plan just looks way cooler.",
+  "Happiness is finding a forgotten snack in your coat.",
+  "A wise person speaks little and snacks regularly.",
+  "Why run when a determined shuffle still gets there?",
+  "My inner compass points reliably toward the sofa.",
+  "If coffee fails, try lowering expectations gently.",
+  "Today's mood is sponsored by the snooze button.",
+  "You glow differently when you finally log off.",
+  "Nothing says adventure like clicking Send without fear.",
+  "I am mostly peace, love, and mild caffeine withdrawal.",
+  "Do not panic. Panic ruins a perfectly good nap.",
+  "A short walk to the fridge still counts as movement.",
+  "I like my deadlines the way I like stairs: far away.",
+  "If everything feels crazy, try turning off Wi-Fi.",
+  "The grass looks greener because they actually water it.",
+  "I have no enemies. Just people who reply all.",
+  "My memory is fine. I just forgot where I put it.",
+  "Keep your friends close and your charging cable closer.",
+  "I only chase two things: buses and fresh croissants.",
+  "An apple a day keeps the doctor away. Cake helps souls.",
+  "You are one typo away from starting a new meme.",
+  "Never let a bad morning ruin a decent afternoon nap.",
+  "I came, I saw, I forgot why I walked in here.",
+  "Doing nothing is hard. You never know when you finish.",
+  "My hobby is putting items in carts and closing tabs.",
+  "Life gave me lemons. I forgot them in the fridge.",
+  "Today's vibe: low battery, high dramatic potential.",
+  "Confidence is blinking calmly during surprise updates.",
+  "Some days you sparkle. Some days you just shimmer.",
+  "I am not late. Everyone else is aggressively early.",
+  "Remember: even a broken clock is right twice a day.",
+  "Do less with more style. That is pure elegance.",
+  "When life shuts a door, try pushing instead of pulling.",
+  "My schedule is tighter than my favorite jeans.",
+  "Be careful what you wish for. It might require forms.",
+  "I am too old for drama and too young for 6 AM calls.",
+  "One does not simply stop at just one biscuit.",
+  "Stay positive. Electrons can keep the negativity.",
+  "I do not suffer from stress. I distribute it evenly.",
+  "Keep calm: even superheroes need lunch breaks.",
+  "Every cloud eventually drops off and makes room.",
+  "My brain says yes, my sofa whispers stay right here.",
+  "You survived 100% of your awkward Mondays so far.",
+  "Greatness takes patience. So does microwave soup.",
+  "There is no I in team, but there is ME in coffee.",
+  "Always read the fine print before saying sure thing.",
+  "I like big mugs and I cannot lie.",
+  "Just keep swimming. Or floating gently on a noodle.",
+  "Today's challenge: pretend you enjoy small talk.",
+  "Work smarter, not louder. Headphones help immensely.",
+  "My desk plant has stronger survival skills than I do.",
+  "I tried yoga once. Mostly excelled at lying flat.",
+  "Sometimes the smartest move is hitting Save All.",
+  "Do not stress about perfection. Pizza is still round.",
+  "I need a translator for my own morning handwriting.",
+  "A day without sarcasm is like tea without hot water.",
+  "If you cannot convince them, show a neat pie chart.",
+  "My plans are written in pencil with a big eraser.",
+  "Good things take time. Delivery takes 35 minutes.",
+  "Keep going. The weekend is just around the bend.",
+  "Do not put all your snacks in one easy drawer.",
+  "I am operating at minimum viable enthusiasm today.",
+  "If silence feels awkward, sip slowly and nod wisely.",
+  "Nothing wakes you up faster than a misplaced phone.",
+  "I would lose my head if it were not loosely attached.",
+  "Always be yourself. Unless you can be a sleepy cat.",
+  "Take a breather. Even tabs crash when overloaded.",
+  "My ambition woke up late and stayed in pajamas.",
+  "Sometimes you win. Sometimes you learn. Mostly snack.",
+  "A clean inbox lasts approximately four seconds.",
+  "Today's top achievement: matching both socks.",
+  "Do not rush the magic. Slow mornings build character.",
+  "I am not distracted. I am collecting random side quests.",
+  "Real bravery is opening a Monday voicemail right away.",
+  "Keep your chin up. Unless you are reading your phone.",
+  "A fresh notebook solves zero problems but feels fancy.",
+  "I function best between 11:00 and 11:15 AM.",
+  "Never underestimate the power of a polite yawn.",
+  "Some mysteries cannot be solved. Like missing socks.",
+  "My weekend plans are already booked with pure silence.",
+  "Smile politely and double-check the backup folder.",
+  "I tried thinking outside the box. It was chilly there.",
+  "Take things lightly. Carry snacks instead of drama.",
+  "There is always room for cake. Physics bends for cake.",
+  "Be realistic: miracles take ten minutes extra.",
+  "I did not choose the cozy life. It chose my blanket.",
+  "Every small step counts. Especially toward the kitchen.",
+  "Do not overthink. Most people are thinking about lunch.",
+  "If a job feels impossible, split it into snack breaks.",
+  "My browser history proves I am wildly curious.",
+  "Save drama for soap operas. Keep the coffee hot.",
+  "You are doing okay. Even superheroes lose their keys.",
+  "Life is a mystery. Especially why keys hide so well.",
+  "Always double-check before clicking Reply All.",
+  "A sunny window cures half of all desk grumpiness.",
+  "I love tiny victories. Like hitting every green light.",
+  "Do not rush a slow turtle. It knows the route.",
+  "My weekend forecast: blanket with scattered snacks.",
+  "Some mornings deserve a round of gentle applause.",
+  "Never buy milk when you are wildly hungry.",
+  "Keep calm and trust the little undo arrow.",
+  "The couch has stronger gravity than planet Earth.",
+  "If nobody understands your joke, laugh extra proudly.",
+  "Progress is progress, even at half speed with tea.",
+  "I am collecting unfinished tabs like rare stamps.",
+  "Sometimes a fresh start is just a tall cold glass.",
+  "Always carry a spare pen. People love borrowing them.",
+  "Do not sweat the small stuff. Save sweat for stairs.",
+  "A polite decline keeps your evening wonderfully free.",
+  "I am not pessimistic. I am pre-prepared for rain.",
+  "Today's superpower: surviving awkward elevator pauses.",
+  "If life is a roller coaster, at least keep snacks safe.",
+  "Good hair days never match big meeting days.",
+  "Take a deep breath. You are cooler than your browser.",
+  "I believe in naps at first sight.",
+  "Do not ask what day it is. Just enjoy the coffee.",
+  "My patience is like Wi-Fi: strong near the snacks.",
+  "Leave room for happy accidents and extra fries.",
+  "When in doubt, stretch loudly and grab water.",
+  "Every big dream starts with opening a new blank doc.",
+  "I appreciate people who send concise text messages.",
+  "Do not worry if plans shift. Plots love good twists.",
+  "My alarm clock and I are in a complicated feud.",
+  "A comfy chair is worth two fancy job titles.",
+  "Smile like you just found free parking up front.",
+  "Some folks run marathons. I sprint to catch elevators.",
+  "Keep it simple. Fancy words rarely fix typos.",
+  "My energy bar flashes red by 2:30 PM sharp.",
+  "Do not chase perfection. Chase cozy contentment.",
+  "I am strictly fluent in coffee, snacks, and gifs.",
+  "Every hour closer to home is a tiny parade.",
+  "Always label your leftovers. Peace starts in fridges.",
+  "Today's plan: look calm, drink water, wing it.",
+  "If you drop the ball, pretend it was a dribble.",
+  "A little humor heals almost any clunky Tuesday.",
+  "I prefer my mornings quiet and my Wi-Fi fast.",
+  "Good vibes cost nothing. Fancy lattes cost five bucks.",
+  "Do not stare too long at the clock. It gets shy.",
+  "My brain keeps its best files in the snooze folder.",
+  "Take shortcuts only if they still pass the bakery.",
+  "Today's motto: slightly better than yesterday's tab.",
+  "Always keep emergency chocolate near emergencies.",
+  "I handle pressure well. Mostly by avoiding big storms.",
+  "Real freedom is wearing fuzzy slippers during calls.",
+  "Do not fret over spills. Grab a towel and smile.",
+  "My calendar thinks I am far more athletic than reality.",
+  "Laugh at your own typos. They add charming spice.",
+  "Some heroes wear capes. Others bring fresh donuts.",
+  "Never skip a chance to sit in warm afternoon sun.",
+  "I am powering through on vibes and backup playlists.",
+  "Keep your desk tidy enough to locate the mug.",
+  "A brisk sigh counts as mini breathing exercise.",
+  "If you feel stuck, step outside for 3 fresh minutes.",
+  "My patience has loading bars instead of shortcuts.",
+  "Good mood loading. Please do not unplug the kettle.",
+  "Always trust a friend who shares fries freely.",
+  "Today is sponsored by optimism and mild caffeine.",
+  "Do not rush bedtime. Sleep is the best free upgrade.",
+  "I am basically a house plant with complicated emails.",
+  "Every boring task ends eventually. Celebrate that.",
+  "Keep snacks handy. Cranky brains lose focus fast.",
+  "My phone knows my bedtime better than I do.",
+  "Laughing out loud beats muttering at spreadsheets.",
+  "Never trust a calm notification dot.",
+  "A tiny change of view refreshes the whole afternoon.",
+  "I specialize in finding cozy seats quickly.",
+  "Take pride in small steps. Rome used bricks too.",
+  "Today's forecast calls for coffee and low drama.",
+  "Do not forget to blink while staring at pixels.",
+  "A warm smile confuses grumpy Mondays wonderfully.",
+  "I am saving my sprint speed for Friday at 5 PM.",
+  "Treat awkward pauses as dramatic movie moments.",
+  "Remember: ducks stay calm while paddling underwater.",
+  "Keep a spare hoodie close. Offices love winter.",
+  "Good things happen when you finally close the laptop.",
+  "If energy dips, check water first and sun second.",
+  "I am running on pure curiosity and lukewarm tea.",
+  "Do not overplan weekends. Space creates real magic.",
+  "My favorite sound is a keyboard going quiet at five.",
+  "Little joys stack up fast when you notice them.",
+  "Stay curious, stay hydrated, skip needless panic.",
+  "Even tall mountains are climbed one snack at a time.",
+  "Be kind to slow computers and sleepy humans alike.",
+  "I like my problems small and my pancakes fluffy.",
+  "A sharp pencil feels weirdly motivating on Mondays.",
+  "Take joy in ticking off even one tiny check box.",
+  "If the day gets noisy, turn up good music softly.",
+  "My backup plan is always a cozy evening walk.",
+  "Not every task is urgent. Breathe before jumping.",
+  "You are smarter than the vending machine jam.",
+  "Keep your sense of humor packed for every commute.",
+  "A gentle joke turns rough hours around fast.",
+  "Celebrate closing your final tab of the afternoon.",
+  "I am allergic to tiny fonts and giant spreadsheets.",
+  "Drink water like your favorite potted fern depends on it.",
+  "Do not fear blank pages. Fear losing unsaved drafts.",
+  "Sometimes the answer is simply sleep on it first.",
+  "Smile anyway. It keeps everyone nicely guessing.",
+  "My to-do list and I are negotiating a truce.",
+  "Take the scenic sidewalk back whenever you can.",
+  "Small comforts matter more than flashy checklists.",
+  "Every weekday eventually gives up and becomes Friday.",
+  "Stay soft inside even when meetings sound stiff.",
+  "You made it halfway through. Grab a gold star.",
+  "Fresh air fixes more bugs than staring harder.",
+  "Do not apologize for needing an honest breather.",
+  "My focus works best with zero blinking chat pings.",
+  "One tiny win each morning sets a sunny tone.",
+  "Keep a playful heart tucked behind your keyboard.",
+  "If tech acts grumpy, calmly try off and on again.",
+  "Never underestimate a truly excellent sandwich.",
+  "Tomorrow is a shiny new tab with zero clutter.",
+  "Slow down once today. The world waits patiently.",
+  "Your inner battery matters more than inbox zero.",
+  "A little chaos just proves you are trying new things.",
+  "Keep walking forward. Even tiny hops cover miles.",
+  "Enjoy the quiet hum right before the day begins.",
+  "May your coffee be strong and your glitches tiny.",
+  "Worry less about speed. Enjoy the weird scenery.",
+  "Good humor is the best umbrella on rainy weeks.",
+  "Never let a spreadsheet decide your self-worth.",
+  "I believe in you, your snacks, and your Wi-Fi.",
+  "Rest well tonight. Tomorrow needs your calm grin.",
+  "You did plenty today. Let the evening be light.",
+  "Here is to fewer pings and warmer mugs today.",
+  "Pause, exhale, and give yourself a tiny fist bump.",
+  "A crooked smile still shines plenty bright.",
+  "May every traffic light turn green just for you.",
+  "Do not rush joy. It prefers a comfy slow stroll.",
+  "Every stubborn problem softens after a real break.",
+  "Stay cheeky, stay kind, and pack good snacks.",
+  "If today felt bumpy, tomorrow starts brand new.",
+  "Keep things playful. Work is only part of life.",
+  "You survived every twist so far with pure grit.",
+  "Put down the stress. Pick up your favorite mug.",
+  "Here is to calm minds and fast Friday afternoons.",
+  "Take a bow for getting through another wild week.",
+  "Log off on time and let your brain go wander.",
+  "Tomorrow brings fresh light and better playlists.",
+  "Cheers to small laughs that save the whole day.",
+  "Do not forget to look up from your screen tonight.",
+  "Even messy drafts turn into awesome final pages.",
+  "Keep one pocket full of curiosity and kindness.",
+};
+
+static const char * const LIEB_EN[] PROGMEM = {
+  "You make the world warmer just by being yourself.",
+  "I am genuinely glad you are here right now.",
+  "Take a deep breath. You are doing so well today.",
+  "Even tiny steps forward are real, proud progress.",
+  "Your smile can brighten someone's entire day.",
+  "You do not need to be perfect to be wonderful.",
+  "Allow yourself a gentle pause whenever you need one.",
+  "It is lovely how faithfully you walk your own path.",
+  "Your kindness leaves quiet footprints on others.",
+  "Every new morning brings a fresh gentle chance.",
+  "You carry more quiet strength than you realize.",
+  "Some answers appear only when you softly let go.",
+  "Celebrate every small joy that greets you today.",
+  "You deserve calm moments without any rush at all.",
+  "Your presence feels like a cozy ray of sunshine.",
+  "Be proud of how far you have already come.",
+  "Rest is not weakness. It is wise, loving care.",
+  "One kind word from you can heal a heavy mood.",
+  "Listen to your heart today; it knows the gentle way.",
+  "You are allowed to start over as often as needed.",
+  "May today surprise you with three little smiles.",
+  "Your curiosity keeps life colorful and bright.",
+  "Take pride in small victories nobody else notices.",
+  "It is completely okay to move at your own pace.",
+  "You bring warmth and steady grace to daily life.",
+  "Even cloudy skies hold bright light just above.",
+  "Thank you for trying again with an open heart.",
+  "Treat yourself today with soft, patient kindness.",
+  "Your laughter is a genuine gift to your friends.",
+  "Something lovely is quietly growing in your life.",
+  "You are enough exactly as you sit right now.",
+  "Do not forget how many bright things await you.",
+  "A slow mindful breath changes the whole moment.",
+  "You handle tough days with remarkable quiet grit.",
+  "Your ideas matter and deserve gentle room to bloom.",
+  "Notice the tiny beauties hiding along your walk.",
+  "Good things unfold naturally when you stay patient.",
+  "Sending you warm calm energy for the hours ahead.",
+  "Every effort counts, even when results take time.",
+  "You shine brightest when you stay true to yourself.",
+  "Make space today for something that feels cozy.",
+  "Your care for others makes a real gentle impact.",
+  "Keep believing in soft miracles and happy twists.",
+  "It is safe to relax your shoulders right now.",
+  "You have already survived every hard day before.",
+  "Joy grows twice as big whenever you share it.",
+  "May your coffee be warm and your thoughts light.",
+  "Honor your limits; they keep your sparkle safe.",
+  "You deserve people who celebrate your true heart.",
+  "Little rituals of comfort build happy memories.",
+  "Keep your gentle wonder alive wherever you go.",
+  "Today does not need to be huge to be meaningful.",
+  "Your quiet patience makes hard roads smoother.",
+  "Look back kindly at the person you were a year ago.",
+  "Happiness hides inside ordinary peaceful moments.",
+  "You bring comfort just by listening with care.",
+  "Let hope sit beside you like a loyal warm friend.",
+  "Be gentle with unfinished dreams; they take time.",
+  "You are worthy of soft mornings and deep sleep.",
+  "Even simple days carry sparks of golden light.",
+  "Trust yourself to navigate whatever shows up next.",
+  "A grateful heart turns small gifts into treasures.",
+  "You make tricky days feel noticeably lighter.",
+  "Smile softly; you are doing better than you think.",
+  "Fresh starts taste best with unhurried morning air.",
+  "May kindness find its way right back to your door.",
+  "It takes real courage to stay soft in busy times.",
+  "Your steady warmth means more than words can say.",
+  "Take a moment to appreciate your resilient heart.",
+  "You radiate calm when you breathe slowly and deeply.",
+  "Never doubt the ripple effect of one warm gesture.",
+  "Let yourself enjoy the simple comfort of today.",
+  "Every flower blooms on its very own timetable.",
+  "You deserve forgiveness for your own tiny slips.",
+  "May laughter visit your room early and often.",
+  "Keep chasing things that make your eyes light up.",
+  "Your story still holds so many bright chapters.",
+  "Give yourself credit for showing up with care.",
+  "A peaceful mind turns busy afternoons friendly.",
+  "You belong here and your voice truly counts.",
+  "Let go of heavy thoughts you cannot carry today.",
+  "Even quiet bravery lights up the darkest room.",
+  "Cherish your gentle spirit; it is wonderfully rare.",
+  "May your path ahead feel clear and welcoming.",
+  "Thank you for bringing honesty into everyday talks.",
+  "Take joy in learning slowly without harsh judgment.",
+  "You are deeply capable of wonderful calm things.",
+  "Warm sunbeams always return after passing rain.",
+  "Celebrate your willingness to keep growing gently.",
+  "Your warmth makes ordinary rooms feel like home.",
+  "Slow down enough to savor one sweet detail today.",
+  "Everything does not have to be solved before noon.",
+  "You have a lovely way of noticing what matters.",
+  "Trust that good moments are already on their way.",
+  "Keep pouring care into the things you truly love.",
+  "Soft evenings exist to mend busy, loud days.",
+  "You are allowed to say yes to pure happiness.",
+  "Your kindness makes the world a softer shelter.",
+  "Pause often enough to feel grateful for right now.",
+  "Every quiet rest prepares you for joyful leaps.",
+  "Be proud of every gentle boundary you keep.",
+  "You carry a bright spark no storm can blow out.",
+  "May today bring ease, laughter, and cozy peace.",
+  "Simple moments with loved ones are pure magic.",
+  "Keep taking care of the wonderful human you are.",
+  "Your thoughtful heart notices details others miss.",
+  "Small brave steps still build extraordinary roads.",
+  "Release pressure and invite gentle curiosity in.",
+  "You deserve unhurried joy with zero guilt attached.",
+  "Let today's tiny wins fill you with warm pride.",
+  "Kindness begins with how gently you talk to you.",
+  "May calm surround you from morning till bedtime.",
+  "You are loved far more than you might realize.",
+  "Look around for one small miracle right in view.",
+  "Your resilience shines calmly through every season.",
+  "Enjoy the quiet pride of doing your honest best.",
+  "Peace arrives the second you stop rushing yourself.",
+  "Thank you for staying genuine and wonderfully kind.",
+  "Keep a sunny corner ready inside your busy mind.",
+  "You are allowed to change directions and explore.",
+  "Today holds room for both effort and gentle joy.",
+  "Let your favorite memories warm you like a blanket.",
+  "Even a five-minute break can shift your whole day.",
+  "You bring harmony wherever you share your care.",
+  "Believe softly in good endings and fresh starts.",
+  "Your courage shows up in quiet everyday choices.",
+  "Treat this morning as a sweet clean blank page.",
+  "You make life richer just by sharing your time.",
+  "May every small step carry you toward peace.",
+  "Hold onto the simple things that make you grin.",
+  "You are never behind on your very own timeline.",
+  "Grace means welcoming imperfect days with a hug.",
+  "Let soft music and warm light soothe your evening.",
+  "Thank you for the quiet good you put into life.",
+  "Your hope is a steady lantern in foggy moments.",
+  "Be proud of choosing kindness again and again.",
+  "You deserve steady comfort and honest laughter.",
+  "Take a deep breath and trust the gentle process.",
+  "Even rainy mornings nourish greener tomorrows.",
+  "Your calm presence eases worries for those nearby.",
+  "Enjoy doing one small thing purely for delight.",
+  "You have all the wisdom needed for this step.",
+  "Stay open to unexpected little bursts of luck.",
+  "Thank your hands, feet, and heart for today.",
+  "May your dreams feel close, safe, and welcoming.",
+  "Every sincere smile plants a bright tiny seed.",
+  "Let yourself celebrate progress instead of perfection.",
+  "Your gentle humor turns stressful hours friendly.",
+  "Keep choosing places and people that feel warm.",
+  "Rest your busy mind; tomorrow can wait for light.",
+  "You are doing wonderfully with what you have.",
+  "May good company and sweet peace meet you soon.",
+  "Treasure your curiosity; it keeps every day fresh.",
+  "Soft words can mend even the longest tired day.",
+  "Be your own cheerleader when the crowd is quiet.",
+  "You deserve bright horizons and cozy weekends.",
+  "Let gratitude softly anchor you in this moment.",
+  "Your heart knows how to find joy in tiny things.",
+  "Trust your pace; slow roots grow deepest of all.",
+  "Wishing you a pocketful of unexpected happiness.",
+  "You are allowed to simply enjoy being alive today.",
+  "Keep shining gently; someone needs your warm glow.",
+  "Every calm exhale invites sweet clarity back in.",
+  "You bring genuine cheer into ordinary routines.",
+  "May your day feel lighter than you expected.",
+  "Take comfort in knowing good days keep coming.",
+  "Your patience is a quiet superpower in disguise.",
+  "Open your heart to one sweet surprise today.",
+  "Never forget how awesome your journey truly is.",
+  "Let love guide the small choices you make today.",
+  "You are deeply worthy of rest, fun, and praise.",
+  "May cozy stillness wrap around you this evening.",
+  "Keep walking kindly; bright paths rise to meet you.",
+  "Celebrate who you are becoming one day at a time.",
+  "Your gentle laugh makes heavy clouds drift away.",
+  "May kindness greet you in every face you see.",
+  "Soft moments today become treasured stories later.",
+  "Thank you for never losing your wonderful heart.",
+  "You are a bright gift to everyone who knows you.",
+  "Take a calm look around and breathe in pure peace.",
+  "Today is yours to enjoy softly and mindfully.",
+  "May tonight bring deep rest and happy dreams.",
+  "Always remember: you are doing just fine.",
+};
+
+static const char * const Q_DAILY_EN[] PROGMEM = {
+  "Take a relaxed 10-minute walk outside in the fresh air.",
+  "Loosen your shoulders and neck gently for 5 calm minutes.",
+  "Take the stairs today instead of the elevator once.",
+  "Stand by an open window for 3 minutes and breathe deeply.",
+  "Walk one extra loop around the block with no set goal.",
+  "Take a short stroll and focus only on the sounds around you.",
+  "Stretch all the way from fingertips to toes after waking up.",
+  "Step outside during your break and soak up some daylight.",
+  "Walk for 15 minutes at your favorite pace without your phone.",
+  "Do 10 easy squats or gentle stretches between tasks.",
+  "Find a bench outside and sit in the sun for a few minutes.",
+  "Walk to the store or run one small errand on foot today.",
+  "Shake out your arms and legs for 30 seconds after work.",
+  "Take a brief evening walk and look up at the sky.",
+  "Stand up once every hour today and take a few steps.",
+  "Slowly circle your wrists and ankles for 2 calm minutes.",
+  "Walk down a street today that you rarely take.",
+  "Pause outdoors and feel the breeze or sun on your skin.",
+  "Dance around your room to one full favorite song.",
+  "Go for a 10-minute walk while listening to a podcast.",
+  "Get off one stop early today and walk the rest of the way.",
+  "Lean against a wall or railing and stretch your back gently.",
+  "Try balancing on each foot for 30 seconds just for fun.",
+  "Take 20 slow, mindful steps barefoot across your floor.",
+  "Do a quick 3-minute stretch routine before dinner tonight.",
+  "Roll your shoulders back 10 times slowly right now.",
+  "Walk around the corner and notice every tree along the way.",
+  "Swing your arms loosely for 60 seconds to wake up.",
+  "Enjoy a relaxed after-dinner walk of at least 10 minutes.",
+  "March briskly in place for 1 minute to boost your energy.",
+  "Take a short walk today without wearing any headphones.",
+  "Step outside at dusk and watch the evening light change.",
+  "Open your chest wide and take 5 deep belly breaths.",
+  "Walk slowly up and down your hallway for 2 quiet minutes.",
+  "Pause for 3 minutes outside to feel the air temperature.",
+  "Do 5 gentle neck tilts to each side without rushing.",
+  "Pick a sunny sidewalk and stroll down it at an easy pace.",
+  "Pace while taking your next phone call instead of sitting.",
+  "Stretch your calves on a step for 30 seconds each side.",
+  "Walk to a nearby park bench and back with empty hands.",
+  "Lie flat on your back for 3 minutes and let everything relax.",
+  "Try 10 easy arm circles forward and 10 backward today.",
+  "Walk out to the mailbox and add 3 minutes of wandering.",
+  "Take a brief brisk walk to clear your head after a task.",
+  "Sit tall, drop your shoulders, and unclench your jaw.",
+  "Do 8 gentle torso twists while standing comfortably.",
+  "Skip one short ride today and enjoy moving on your feet.",
+  "Reach high toward the ceiling and exhale with a big sigh.",
+  "Follow the quietest lane near your home for 10 minutes.",
+  "Stretch your forearms and fingers after typing for a while.",
+  "Stand up, face the light, and smile into the room.",
+  "Walk to the corner cafe just to enjoy the stroll there.",
+  "Do 10 slow heel raises while waiting for water to boil.",
+  "Pause halfway down the stairs and enjoy the fresh breeze.",
+  "Take a playful walk trying to step lightly and quietly.",
+  "Roll out your upper back gently against a doorframe.",
+  "Walk past a green hedge or garden and slow your steps.",
+  "Stretch your hips with a gentle lunge on each side.",
+  "Step out onto your balcony or porch for 5 quiet minutes.",
+  "Take 5 minutes to tidy up standing while music plays.",
+  "Look toward a point on the horizon for 1 full minute.",
+  "Move your body for 4 minutes to any upbeat playlist track.",
+  "Walk a figure-eight around your living room for a laugh.",
+  "Enjoy a slow cool-down stretch right before heading to bed.",
+  "Count 100 easy steps outside while breathing calmly.",
+  "Do a quick posture check and sit up comfortably tall.",
+  "Take a short walk around the block right after lunch.",
+  "Tap your toes and shake out tension from your knees.",
+  "Walk outside until you spot something tall against the sky.",
+  "Follow a curve of sunlight along the floor for a minute.",
+  "Open two windows wide to invite fresh air right through.",
+  "Close your eyes while stretching and feel every muscle.",
+  "Kick back and elevate your legs for 5 restful minutes.",
+  "Take a photo of something that made you smile today.",
+  "Capture a pretty light beam or shadow cast on a wall.",
+  "Snap a quick picture of your coffee, tea, or favorite drink.",
+  "Photograph a plant, flower, or leaf from right up close.",
+  "Take a photo of today's sky: blue, cloudy, or colorful.",
+  "Spot your favorite color of the day outdoors and shoot it.",
+  "Take a cute or funny picture of your Buddy on your desk.",
+  "Photograph an interesting old building, gate, or window.",
+  "Snap a photo of a pet, bird, squirrel, or tiny bug.",
+  "Take a black-and-white photo of something very ordinary.",
+  "Capture a reflection inside a puddle, window, or mirror.",
+  "Photograph an unusual cloud shape before it drifts away.",
+  "Take a photo looking straight up into tree branches.",
+  "Snap a picture of your favorite mug in morning light.",
+  "Capture a pattern on tiles, bricks, wood, or fabric.",
+  "Take a photo of a cozy corner inside your own home.",
+  "Photograph a street sign or shop window with cool lettering.",
+  "Snap your shoes resting on an interesting ground texture.",
+  "Take a picture of your lunch or favorite snack today.",
+  "Capture a winding path or empty road leading ahead.",
+  "Photograph a tiny detail most people walk right past.",
+  "Take a photo of raindrops, dew, or glistening water.",
+  "Snap the glow of a warm lamp or candle as dusk falls.",
+  "Capture a bicycle leaning somewhere in your neighborhood.",
+  "Photograph a clean geometric shape hiding in plain sight.",
+  "Take a picture of a book or notebook you enjoy using.",
+  "Snap the view from your nearest window right this minute.",
+  "Capture your workspace with one small cheerful decoration.",
+  "Photograph a staircase or handrail from a cool low angle.",
+  "Take a photo of fresh fruit or colorful kitchen items.",
+  "Snap a neat line of shadows across the sidewalk today.",
+  "Capture a wooden door with a nice handle or knocker.",
+  "Photograph a single flower growing near stone or pavement.",
+  "Take a quick photo of something soft, fluffy, or warm.",
+  "Snap the golden hour sunlight hitting a wall or rooftop.",
+  "Capture a tiny sticker, chalk drawing, or street doodle.",
+  "Photograph a teacup or glass with pretty sparkles of light.",
+  "Take a photo of something round that catches your eye.",
+  "Snap something blue and send it to a friend for fun.",
+  "Capture a neat row of rooftops, windows, or balconies.",
+  "Photograph your favorite pair of socks or cozy sweater.",
+  "Take a picture of a sparkling fountain or flowing stream.",
+  "Snap a fun silhouette against the bright afternoon sky.",
+  "Capture an open notebook ready for fresh ideas today.",
+  "Photograph two colors sitting side by side that look great.",
+  "Take a photo of a bench waiting peacefully in the shade.",
+  "Snap a tiny treasure sitting on your shelf at home.",
+  "Capture the first streetlamp glowing after sunset tonight.",
+  "Photograph a ray of sunlight landing across your floor.",
+  "Take a photo of a winding shadow made by a railing.",
+  "Snap a playful picture from your pet's or knee's viewpoint.",
+  "Capture a neat stack of books, magazines, or vinyl.",
+  "Photograph a peaceful empty hallway or quiet archway.",
+  "Take a picture of a neat texture on tree bark or stone.",
+  "Snap a warm drink steaming next to a frosted window.",
+  "Capture a cheerful yellow object somewhere around you.",
+  "Photograph a tiny sprouting leaf or fresh green bud.",
+  "Take a photo of your favorite key, pen, or daily tool.",
+  "Snap a bridge, wooden dock, or scenic railing nearby.",
+  "Capture the sparkle of sunlight bouncing off parked cars.",
+  "Photograph a pretty tiled floor or mosaic pattern.",
+  "Take a quick photo of a colorful poster or mural.",
+  "Snap a picture of your hands holding something lovely.",
+  "Capture a tiny insect or busy bee resting on a leaf.",
+  "Photograph a doorway that makes you wonder what is inside.",
+  "Take a photo of a neat cloud shadow over the street.",
+  "Snap a leaf dancing in the wind with crisp details.",
+  "Capture your favorite calm view at the end of the day.",
+  "Photograph something shiny, metallic, or neatly mirrored.",
+  "Take a photo of a door you would love to peek through.",
+  "Snap a quirky shop sign or charming handwritten board.",
+  "Capture a small souvenir photo for your personal gallery.",
+  "Photograph a smile: yours or something shaped like one.",
+  "Visit a street or corner in your area you rarely walk.",
+  "Grab your coffee or water from a small local shop today.",
+  "Sit on a park bench nearby that you have never tried.",
+  "Pop briefly into a library, bookshop, or reading nook.",
+  "Visit a local bakery, market stall, or neighborhood store.",
+  "Walk to a lookout point, hill, or bridge near your home.",
+  "Discover a small courtyard, alley, or footpath nearby.",
+  "Pass a fountain or monument and read its little plaque.",
+  "Spend 5 quiet minutes in a calm garden, park, or woods.",
+  "Try a tea, snack, or pastry from a spot new to you.",
+  "Walk past a historic wall or ivy-covered fence nearby.",
+  "Find the quietest corner inside your favorite local park.",
+  "Visit a free little neighborhood library and browse titles.",
+  "Check out a nearby square you usually just rush across.",
+  "Stroll past a cozy window display you have not noticed.",
+  "Explore a small cafe or kiosk just by walking past it.",
+  "Take a brief detour through a green walkway or bike path.",
+  "Pause near a bus stop you never use and look around.",
+  "Walk along the edge of a field, meadow, or wooded trail.",
+  "Spot a clock tower or rooftop weathervane near your route.",
+  "Look for a mural, mosaic, or little sculpture in town.",
+  "Walk across a footbridge and watch the path below you.",
+  "Check out the view from the top of a safe public stair.",
+  "Find a new shady spot under a big tree for warm days.",
+  "Visit a calm spot beside a pond, canal, or small river.",
+  "Find the most peaceful outdoor seat near your neighborhood.",
+  "Peek into a greenhouse, garden center, or flower shop.",
+  "Walk down a pedestrian street taking in all the details.",
+  "Discover a side street you have only ever seen on a map.",
+  "Visit a cozy shop selling handmade items or stationery.",
+  "Walk around an old church or town hall to admire its sides.",
+  "Find a sunny wall where it feels nice to stand for 2 mins.",
+  "Take a short bus or tram loop just to watch new streets.",
+  "Notice the oldest-looking door or gate within 10 minutes.",
+  "Follow a paved trail through a green strip in your town.",
+  "Find a new favorite mini-spot within a 10-minute walk.",
+  "Pause by a playground or lawn to enjoy the open space.",
+  "Explore a quiet shopping arcade or covered walkway nearby.",
+  "Walk along a row of trees you usually only drive past.",
+  "Spot three different kinds of streetlamps on one walk.",
+  "Visit a fruit stand or farmers stall just to look around.",
+  "Stroll to the nearest corner with a wide view of the sky.",
+  "Walk past a music school, studio, or gallery window.",
+  "Pass a small workshop or bakery smelling of fresh bread.",
+  "Visit a cozy spot that smells like wood, rain, or coffee.",
+  "Take a mini detour through a calm residential lane.",
+  "Find a spot where you can hear running water for a minute.",
+  "Stand at a quiet rail crossing or harbor edge briefly.",
+  "Look up at a balcony filled with pretty potted plants.",
+  "Walk past a community garden and admire what is growing.",
+  "Check out a local bulletin board for fun neighborhood news.",
+  "Stroll along the outer rim of a park instead of the middle.",
+  "Step onto a safe pier, bank, or bridge railing by water.",
+  "Walk down a quiet lane lit by warm evening lanterns.",
+  "Spot a friendly neighborhood cat lounging near a porch.",
+  "Pause in an open plaza to take in all four directions.",
+  "Find a neat brick archway or vine-draped garden gate.",
+  "Explore a new corner of the store you visit every week.",
+  "Walk past a local bookstore window and note one title.",
+  "Take a quiet path behind familiar buildings to switch view.",
+  "Look closely at an old plaque, carving, or cornerstone.",
+  "Visit the nearest hilltop or elevated bridge at sunset.",
+  "Stand briefly by a lively square and watch the city lights.",
+  "Find a cozy sheltered bench out of the wind for a pause.",
+  "Walk past an art display case or poster wall nearby.",
+  "Check out a calm courtyard garden tucked off a busy road.",
+  "Walk past a bakery right when warm pastries are cooling.",
+  "Search deliberately for beauty right in your own block.",
+  "Stroll down a tree-lined avenue and enjoy the open feel.",
+  "Visit one calm place where you can take a deep slow breath.",
+  "Pick one lovely spot today to revisit again very soon.",
+  "Find a quiet staircase leading up to a nice open view.",
+  "Notice one charming window box or doorstep on your walk.",
+  "Text someone a quick note on why you appreciate them.",
+  "Give one honest compliment to a friend or stranger today.",
+  "Thank the cashier, driver, or baker with extra warmth.",
+  "Share three genuine warm smiles with people you pass.",
+  "Call someone who will definitely smile to hear your voice.",
+  "Send a funny photo or fond memory to a loved one today.",
+  "Hold a door open kindly and wish them a great day.",
+  "Leave a sweet mini note for someone at home or work.",
+  "Text someone from years ago: Hey, just thought of you!",
+  "Ask a friend honestly how they are doing and listen well.",
+  "Let one car or pedestrian go ahead of you with a smile.",
+  "Bring someone a small snack, tea, or surprise coffee.",
+  "Recommend your favorite song, movie, or book to a friend.",
+  "Thank a coworker or teammate for something specific today.",
+  "Give a hearty high-five or long warm hug if someone wants.",
+  "Leave a kind positive comment under a small creator's post.",
+  "Offer help with a tiny chore before anyone has to ask.",
+  "Send a short cheerful voice memo to a close friend.",
+  "Tell someone three honest things you really like about them.",
+  "Send a quick thank-you text to a person who helped you.",
+  "Share a good laugh or silly meme to brighten a friend's day.",
+  "Greet a neighbor warmly by name when you see them today.",
+  "Leave a generous friendly tip or warm note next time out.",
+  "Tell someone they look great or have awesome energy today.",
+  "Cheer up a friend who has been stressed with kind words.",
+  "Send a photo of a pretty flower or sky to someone dear.",
+  "Listen without interrupting while a friend shares news.",
+  "Invite someone for a quick coffee chat or casual walk.",
+  "Thank your partner or roommate for one small daily thing.",
+  "Write a kind sticky note and hide it on someone's mug.",
+  "Celebrate a friend's small win like it is huge today.",
+  "Wish a stranger waiting in line a wonderful afternoon.",
+  "Pass along a book or item you think a friend would love.",
+  "Send a quick proud-of-you message to someone working hard.",
+  "Share a favorite recipe or snack idea with a buddy.",
+  "Give a polite wave to a bus driver or delivery person.",
+  "Return a shopping cart neatly for the next person's ease.",
+  "Leave a positive 5-star review for a local shop you love.",
+  "Text your family a simple good morning or sleep well.",
+  "Check in gently on someone who has been quiet lately.",
+  "Ask someone about their favorite memory from last year.",
+  "Compliment a colleague's idea or neat work directly.",
+  "Share a comforting cup of tea with someone close today.",
+  "Send a tiny heart emoji to a loved one with zero reason.",
+  "Offer your seat gladly to someone who could use a rest.",
+  "Praise a kid's or pet's cute moment to brighten their day.",
+  "Recall a funny shared story and send it to that friend.",
+  "Pick up one stray piece of litter and toss it properly.",
+  "Donate a small coin or tiny amount to a good cause today.",
+  "Water a drooping plant or tidy a shared table quietly.",
+  "Tell a friend why they make your life a bit brighter.",
+  "Send a cheerful GIF to kick off someone's morning smile.",
+  "Be extra patient with someone who seems rushed today.",
+  "Give a warm thank-you to someone behind the scenes.",
+  "Ask a loved one what made them smile earlier today.",
+  "Drop a kind postcard or handwritten line in the mail.",
+  "Share your umbrella, charger, or spare pen if needed.",
+  "Text a funny throwback photo to an old school friend.",
+  "Send two people in a row a warm, caring greeting today.",
+  "Thank someone simply for always being easy to talk to.",
+  "Leave the shared kitchen or desk cleaner than you found it.",
+  "Say hello clearly and warmly to the next person you meet.",
+  "Tell a friend you are genuinely glad they are in your life.",
+  "Write down one good thing about someone and tell them.",
+  "Share a tasty homemade treat or piece of fruit nearby.",
+  "Give someone extra room and grace on a crowded sidewalk.",
+  "Wish a friend good luck ahead of an upcoming busy day.",
+  "Reply kindly to a message you have been putting off.",
+  "Send a little heart to someone dear with no big occasion.",
+  "Treat every person you meet gently, including yourself.",
+  "Say thank you out loud for a small kindness you notice.",
+  "Leave a bright doodle on a notepad for someone to spot.",
+  "End the day by sending one sweet goodnight message.",
+  "Drink one big extra glass of calm water right now.",
+  "Take 10 quiet minutes doing nothing at all, just being.",
+  "Write down 3 small things that went really well today.",
+  "Put your phone in another room for 30 peaceful minutes.",
+  "Listen to a favorite song eyes closed from start to end.",
+  "Speak to yourself today as kindly as to your best friend.",
+  "Tidy up one tiny corner at home just for calm feelings.",
+  "Sip a cup of tea or coffee slowly with zero multitasking.",
+  "Take 5 deep breaths and let one worry go on each exhale.",
+  "Say a polite no today to one thing that only adds stress.",
+  "Close every unneeded browser tab for instant mental calm.",
+  "Light a cozy candle or turn on a warm lamp this evening.",
+  "Write down one small thing you are proud of yourself for.",
+  "Wash your face with cool water to reset and refresh.",
+  "Open the window briefly and listen to just 1 quiet minute.",
+  "Sit softly with no screens while eating one meal today.",
+  "Pick your comfiest shirt or cozy socks just because.",
+  "Write a single kind sentence to your future self tomorrow.",
+  "Leave one unimportant chore for tomorrow without guilt.",
+  "Read 5 relaxing pages from a book you truly enjoy.",
+  "Do a quick brain dump of racing thoughts onto paper.",
+  "Put your favorite scent, lotion, or lip balm on mindfully.",
+  "Pause for 30 seconds to thank your body for carrying you.",
+  "Lower notification volume for an hour of quiet focus.",
+  "Take a warm shower paying attention to the cozy steam.",
+  "Enjoy one sweet treat slowly without any rush or guilt.",
+  "Draw a silly little doodle or mandala for 3 calm minutes.",
+  "Spend 5 minutes watching clouds or rain drift calmly by.",
+  "Finish one tiny 2-minute task you kept putting off.",
+  "Mute one noisy chat group for a day of breathing room.",
+  "Make your bed neatly or fluff your pillows for comfort.",
+  "Rest your tired eyes looking away from screens for 3 mins.",
+  "Name 5 things you can see and 3 things you can hear now.",
+  "Smile softly to yourself in the mirror just once today.",
+  "Drink a warm cup of herbal tea before getting sleepy.",
+  "Organize your desktop icons or clear 10 old screenshots.",
+  "Take a short break BEFORE you feel completely exhausted.",
+  "Listen to gentle rain or fireplace sounds for 5 minutes.",
+  "Check in gently: am I hungry, thirsty, or just tired?",
+  "Wrap yourself in a blanket for 5 cozy quiet minutes.",
+  "Let go of one tiny perfectionist rule just for today.",
+  "Say aloud: Today is good enough, and I am doing fine.",
+  "Flip through 5 happy photos in your camera roll tonight.",
+  "Refill your water bottle so your future self has water.",
+  "Dim bright overhead lights an hour before going to sleep.",
+  "Give your hands a gentle 1-minute lotion massage now.",
+  "Write down 3 cozy ideas you look forward to this month.",
+  "Sit quietly for 2 minutes counting slow breaths to ten.",
+  "Tidy your desk for 2 quick minutes to greet tomorrow fresh.",
+  "Play a gentle childhood favorite song and soak in nostalgia.",
+  "Forgive yourself softly for one tiny mistake you made.",
+  "Put your phone out of bed reach before turning off lights.",
+  "Journal three random words that describe your mood now.",
+  "Take a slow mindful sniff of fresh coffee, herbs, or soap.",
+  "Skip checking the news once today to protect your peace.",
+  "Lay your palms flat on your lap and feel their warmth.",
+  "Do one small task completely offline using pen and paper.",
+  "Enjoy a calm 5-minute power nap or simply rest your eyes.",
+  "Pick your very next step and drop the other ten for now.",
+  "Notice one comfortable texture touching your skin right now.",
+  "Write a tiny gratitude list of just three ordinary joys.",
+  "Swap harsh thoughts for softer curiosity for one hour.",
+  "Set a gentle bedtime alarm so you wind down calmly.",
+  "Enjoy 3 slow breaths right after finishing work today.",
+  "Clear your pockets, bag, or backpack of tiny loose scraps.",
+  "Drink a sip of water and drop your shoulders away from ears.",
+  "Read something uplifting or heartwarming before you sleep.",
+  "Celebrate making it through the day with one quiet nod.",
+  "Feel the gentle warmth of a blanket, sunbeam, or warm cup.",
+  "Allow yourself to move a bit slower than usual for 10 mins.",
+  "Pause right now and take the deepest relaxed breath today.",
+  "Think of one cozy ritual that always makes you feel safe.",
+  "End the evening reminding yourself that rest is productive.",
+};
+
+static const char * const Q_WEEKLY_EN[] PROGMEM = {
+  "Visit a neighborhood park or forest you have not been to in a long time.",
+  "Call a friend or family member you have not spoken to in weeks.",
+  "Cook or bake something completely new and enjoy it peacefully.",
+  "Spend a whole hour without your phone: walk, read, or just daydream.",
+  "Write a genuine handwritten postcard or thank-you letter to someone.",
+  "Go on a tiny photo walk and collect 5 bright moments of the week.",
+  "Meet a dear friend for a relaxed coffee, tea, or easy evening walk.",
+  "Try a new cafe, bakery, or local spot somewhere near your town.",
+  "Tidy up one small drawer or corner and donate what you do not need.",
+  "Watch one sunrise or sunset this week completely without rushing.",
+  "Make a little surprise treat for someone you care deeply about.",
+  "Learn one fun small skill, recipe, or interesting fact just for joy.",
+  "Visit a museum, bookstore, exhibition, or cozy library for an hour.",
+  "Create a fresh music playlist filled with songs that lift your mood.",
+  "Write down 3 personal highlights at the end of your week.",
+  "Spend an entire afternoon without any plans, just go with the flow.",
+  "Take a short bus or train ride to explore a nearby village or district.",
+  "Surprise a friend or neighbor with a small flower or sweet gesture.",
+  "Do one hour of pure movement that feels genuinely fun to your body.",
+  "Plan a cozy movie, board game, or reading night with zero guilt.",
+  "Leave 3 honest positive notes or reviews for small places you love.",
+  "Sit down for a calm breakfast offline with your favorite drink.",
+  "Sort through favorite photos from the last month and keep the best.",
+  "Visit a spot by water (lake, river, stream, or fountain) and unwind.",
+  "Go to bed 45 minutes earlier on one evening to truly recharge.",
+  "Check in on a loved one and ask how you could lighten their week.",
+  "Pick up a small bundle of litter during a calm walk outdoors.",
+  "Watch a movie or documentary from a genre you rarely ever choose.",
+  "Write a short encouraging letter to yourself for a future hard day.",
+  "Take a calm evening walk specifically to admire city lights or stars.",
+  "Try a quiet creative hobby for 30 minutes: sketch, fold, or craft.",
+  "Send 3 different friends a warm honest voice note this week.",
+  "Observe animals, clouds, or swaying trees outside for 15 calm mins.",
+  "Treat yourself to a long bath, foot soak, or cozy home spa hour.",
+  "Explore a new walking, hiking, or cycling path in your local area.",
+  "Take a happy keepsake photo together with someone you truly love.",
+  "Skip the news for one evening and enjoy music or an audiobook.",
+  "Help someone with something practical expecting nothing in return.",
+  "Buy or pick yourself a single fresh flower or little green plant.",
+  "Take a playful 45-minute art, photo, craft, or writing session.",
+  "Stroll somewhere brand new and try remembering the path back home.",
+  "Fix one broken little thing or give your favorite shoes good care.",
+  "Take 30 unhurried minutes for a genuine small reward for yourself.",
+  "Find and admire a cool rock, leaf, or shell during a walk outside.",
+  "Take an early morning walk while the streets are still peaceful.",
+  "Share a happy memory from your past with someone close this week.",
+  "Try a brand new stretching, yoga, or calm breathing session.",
+  "Revisit a beloved book, album, or hobby you have missed lately.",
+  "Visit a cafe, ice cream shop, or sunny bench solo and just enjoy.",
+  "Jot down one tiny happy moment every second day throughout the week.",
+  "Empty and neatly reorganize your backpack, purse, or desk space.",
+  "Wrap up the week with a grateful walk and a relaxed gentle smile.",
+};
+
+static const char * const Q_MONTHLY_EN[] PROGMEM = {
+  "Take a long fresh-air walk and start one gentle new feel-good habit.",
+  "Send 3 loved ones a handwritten card or a truly heartfelt message.",
+  "Step out with open eyes and photograph 5 little nature highlights.",
+  "Discover one brand new place or scenic spot in your wider region.",
+  "Spend a whole unhurried afternoon outdoors with a snack and calm.",
+  "Go on an evening lights or sunset walk and soak in the atmosphere.",
+  "Treat yourself to a mini adventure by water, woods, or a lookout.",
+  "Invite friends or family for a simple hangout, coffee, or picnic.",
+  "Pair a peaceful green walk with an hour for a good book or audio.",
+  "Capture special colors and favorite moments on camera all month.",
+  "Surprise someone close with a generous gesture and real attention.",
+  "Look back gratefully on your best recent moments and celebrate you.",
+};
 
 // BLE GATT UUIDs (kompatibel zur DeskBuddy Studio App)
 #define BLE_SVC_UUID   "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
@@ -4566,11 +5587,11 @@ static uint8_t nextUnlockedAcc(uint8_t a) {
 }
 
 static const char *colorDisplayName() {
-  if (colIdx < PAL_N) return PAL_NAMES[colIdx];
-  if (colIdx == PAL_N) return "Eigene";
+  if (colIdx < PAL_N) return tr(PAL_NAMES[colIdx], PAL_NAMES_EN[colIdx]);
+  if (colIdx == PAL_N) return tr("Eigene", "Custom");
   int si = (int)colIdx - SPEC_COL_BASE;
-  if (si >= 0 && si < SPEC_COL_N) return SPEC_COL_NAMES[si];
-  return PAL_NAMES[0];
+  if (si >= 0 && si < SPEC_COL_N) return tr(SPEC_COL_NAMES[si], SPEC_COL_NAMES_EN[si]);
+  return tr(PAL_NAMES[0], PAL_NAMES_EN[0]);
 }
 
 // ---------------------------------------------------- Cozy-RPG Logik & 320x240 Quest-UI
@@ -4631,23 +5652,93 @@ static bool isQuestDone(uint8_t kind) {
   return qLastM == pk;
 }
 
-static const char *activeQuestText(uint8_t kind) {
-  struct tm ti;
-  if (hasValidTime()) {
-    getLocalTm(ti);
-    if (kind == 0) return Q_DAILY[(ti.tm_yday + qSkipD) % Q_DAILY_N];
-    if (kind == 1) {
-      int wIdx = (ti.tm_yday / 7 + (ti.tm_year * 52) + qSkipW) % Q_WEEKLY_N;
-      if (wIdx < 0) wIdx += Q_WEEKLY_N;
-      return Q_WEEKLY[wIdx];
-    }
-    int mIdx = (ti.tm_mon + ti.tm_year * 12 + qSkipM) % Q_MONTHLY_N;
-    if (mIdx < 0) mIdx += Q_MONTHLY_N;
-    return Q_MONTHLY[mIdx];
+static uint32_t gcdU32(uint32_t a, uint32_t b) {
+  while (b) { uint32_t t = a % b; a = b; b = t; }
+  return a;
+}
+
+static uint32_t mixU32(uint32_t x) {
+  x ^= x >> 16;
+  x *= 0x7FEB352Du;
+  x ^= x >> 15;
+  x *= 0x846CA68Bu;
+  x ^= x >> 16;
+  return x;
+}
+
+static uint32_t questDeviceSeed() {
+  static uint32_t cached = 0;
+  if (cached == 0) {
+    uint64_t mac = ESP.getEfuseMac();
+    cached = mixU32((uint32_t)(mac ^ (mac >> 32)) ^ 0xA5A55A5Au);
+    if (cached == 0) cached = 0x13579BDFu;
   }
-  if (kind == 0) return Q_DAILY[(qOffD + qSkipD) % Q_DAILY_N];
-  if (kind == 1) return Q_WEEKLY[(qOffW + qSkipW) % Q_WEEKLY_N];
-  return Q_MONTHLY[(qOffM + qSkipM) % Q_MONTHLY_N];
+  return cached;
+}
+
+static uint32_t permPick(uint32_t seq, uint32_t n, uint32_t seed, uint32_t salt) {
+  if (n <= 1) return 0;
+  uint32_t s1 = mixU32(seed ^ salt);
+  uint32_t s2 = mixU32(s1 ^ 0x9E3779B9u);
+  uint32_t off = s1 % n;
+  uint32_t stride = (s2 % (n - 1)) + 1;
+  while (gcdU32(stride, n) != 1) {
+    stride++;
+    if (stride >= n) stride = 1;
+  }
+  return (off + (seq % n) * stride) % n;
+}
+
+static uint32_t localDaySerial(const struct tm &ti) {
+  int y = ti.tm_year + 1900;
+  int m = ti.tm_mon + 1;
+  int d = ti.tm_mday;
+  y -= (m <= 2);
+  int era = (y >= 0 ? y : y - 399) / 400;
+  int yoe = y - era * 400;
+  int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  int32_t days = era * 146097 + doe - 719468;
+  return (days > 0) ? (uint32_t)days : 0u;
+}
+
+static const char *activeQuestText(uint8_t kind) {
+  uint32_t seed = questDeviceSeed();
+  if (hasValidTime()) {
+    struct tm ti;
+    getLocalTm(ti);
+    uint32_t dayNum = localDaySerial(ti);
+    if (kind == 0) {
+      uint32_t seq = dayNum + (uint32_t)qSkipD;
+      uint32_t cat = permPick(seq % 5u, 5u, seed, 0x11u);
+      uint32_t inCat = permPick(seq / 5u, 73u, seed, 0x100u + cat);
+      uint32_t qi = cat * 73u + inCat;
+      return tr(Q_DAILY[qi], Q_DAILY_EN[qi]);
+    }
+    if (kind == 1) {
+      uint32_t weekSeq = (dayNum + 3u) / 7u + (uint32_t)qSkipW;
+      uint32_t qi = permPick(weekSeq, Q_WEEKLY_N, seed, 0x200u);
+      return tr(Q_WEEKLY[qi], Q_WEEKLY_EN[qi]);
+    }
+    uint32_t monthSeq = (uint32_t)((ti.tm_year + 1900) * 12 + ti.tm_mon) + (uint32_t)qSkipM;
+    uint32_t qi = permPick(monthSeq, Q_MONTHLY_N, seed, 0x300u);
+    return tr(Q_MONTHLY[qi], Q_MONTHLY_EN[qi]);
+  }
+  if (kind == 0) {
+    uint32_t seq = (uint32_t)qOffD + (uint32_t)qSkipD;
+    uint32_t cat = permPick(seq % 5u, 5u, seed, 0x11u);
+    uint32_t inCat = permPick(seq / 5u, 73u, seed, 0x100u + cat);
+    uint32_t qi = cat * 73u + inCat;
+    return tr(Q_DAILY[qi], Q_DAILY_EN[qi]);
+  }
+  if (kind == 1) {
+    uint32_t seq = (uint32_t)qOffW + (uint32_t)qSkipW;
+    uint32_t qi = permPick(seq, Q_WEEKLY_N, seed, 0x200u);
+    return tr(Q_WEEKLY[qi], Q_WEEKLY_EN[qi]);
+  }
+  uint32_t seq = (uint32_t)qOffM + (uint32_t)qSkipM;
+  uint32_t qi = permPick(seq, Q_MONTHLY_N, seed, 0x300u);
+  return tr(Q_MONTHLY[qi], Q_MONTHLY_EN[qi]);
 }
 
 static void swapQuest(uint8_t kind) {
@@ -4688,13 +5779,13 @@ static void completeQuest(uint8_t kind, uint32_t now) {
   questCelebLvlUp = (newLvl > oldLvl);
   questCelebNote[0] = '\0';
   if (questCelebLvlUp) {
-    if (newLvl == 2) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Krone & Gold!");
-    else if (newLvl == 3) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Herzen-Extra!");
-    else if (newLvl == 4) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Polarlicht-Farbe!");
-    else if (newLvl == 5) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Blume-Extra!");
-    else if (newLvl == 6) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Regenbogen-Farbe!");
-    else if (newLvl == 7) snprintf(questCelebNote, sizeof(questCelebNote), "NEU: Halo-Extra!");
-    else snprintf(questCelebNote, sizeof(questCelebNote), "Level %u erreicht!", (unsigned)newLvl);
+    if (newLvl == 2) snprintf(questCelebNote, sizeof(questCelebNote), "%s", tr("NEU: Krone & Gold!", "NEW: Crown & Gold!"));
+    else if (newLvl == 3) snprintf(questCelebNote, sizeof(questCelebNote), "%s", tr("NEU: Herzen-Extra!", "NEW: Hearts Extra!"));
+    else if (newLvl == 4) snprintf(questCelebNote, sizeof(questCelebNote), "%s", tr("NEU: Polarlicht-Farbe!", "NEW: Aurora Color!"));
+    else if (newLvl == 5) snprintf(questCelebNote, sizeof(questCelebNote), "%s", tr("NEU: Blume-Extra!", "NEW: Flower Extra!"));
+    else if (newLvl == 6) snprintf(questCelebNote, sizeof(questCelebNote), "%s", tr("NEU: Regenbogen-Farbe!", "NEW: Rainbow Color!"));
+    else if (newLvl == 7) snprintf(questCelebNote, sizeof(questCelebNote), "%s", tr("NEU: Halo-Extra!", "NEW: Halo Extra!"));
+    else snprintf(questCelebNote, sizeof(questCelebNote), tr("Level %u erreicht!", "Level %u reached!"), (unsigned)newLvl);
   }
   questCelebUntil = now + 3800;
   pageDirty = true;
@@ -4722,16 +5813,16 @@ static void drawQuestCelebOverlay(uint32_t now) {
   if (questCelebLvlUp) {
     drawCentered("LEVEL UP!", 3, 90, gold);
     char lbuf[32];
-    snprintf(lbuf, sizeof(lbuf), "Lvl %u: %s", (unsigned)questLevel(), LVL_TITLES[questLevel() - 1]);
+    snprintf(lbuf, sizeof(lbuf), "Lvl %u: %s", (unsigned)questLevel(), tr(LVL_TITLES[questLevel() - 1], LVL_TITLES_EN[questLevel() - 1]));
     drawCentered(lbuf, 2, 126, COL_WHITE);
   } else {
-    drawCentered("QUEST GESCHAFFT!", 2, 96, accent);
+    drawCentered(tr("QUEST GESCHAFFT!", "QUEST COMPLETE!"), 2, 96, accent);
   }
   char xbuf[24];
   snprintf(xbuf, sizeof(xbuf), "+%d XP!", questCelebXp);
   drawCentered(xbuf, 3, 152, gold);
   if (questCelebNote[0] != '\0') drawCentered(questCelebNote, 2, 186, pink);
-  drawCentered("Tippen zum Weitergehen", 1, 218, COL_GREY);
+  drawCentered(tr("Tippen zum Weitergehen", "Tap to continue"), 1, 218, COL_GREY);
 }
 
 static void drawQuestPage(uint32_t now) {
@@ -4746,17 +5837,18 @@ static void drawQuestPage(uint32_t now) {
   gOut->fillScreen(gfx->color565(10, 14, 18));
 
   // 4 Tabs oben (Tag, Woche, Monat, Ich)
-  static const char *TABS[4] = {"Tag", "Woche", "Monat", "Ich"};
+  static const char *TABS_DE[4] = {"Tag", "Woche", "Monat", "Ich"};
+  static const char *TABS_EN[4] = {"Day", "Week", "Month", "Me"};
   for (int t = 0; t < 4; t++) {
     int tx_ = 10 + t * 76;
     bool sel = (questTab == (uint8_t)t);
     drawBtn(tx_, 8, 72, 28, sel ? accent : cardBg, sel ? COL_WHITE : cardBd,
-            TABS[t], 1, sel ? COL_BLACK : COL_WHITE);
+            tr(TABS_DE[t], TABS_EN[t]), 1, sel ? COL_BLACK : COL_WHITE);
   }
 
   if (questTab < 3) {
     char lbuf[36];
-    snprintf(lbuf, sizeof(lbuf), "Lvl %u | %lu XP | Serie %u", (unsigned)lvl, (unsigned long)qXp, (unsigned)qStreak);
+    snprintf(lbuf, sizeof(lbuf), tr("Lvl %u | %lu XP | Serie %u", "Lvl %u | %lu XP | Days %u"), (unsigned)lvl, (unsigned long)qXp, (unsigned)qStreak);
     drawCentered(lbuf, 1, 44, gold);
 
     bool done = isQuestDone(questTab);
@@ -4770,15 +5862,15 @@ static void drawQuestPage(uint32_t now) {
     drawWrappedAt(qtxt, qsz, COL_WHITE, maxc, 112, 5);
 
     if (done) {
-      drawBtn(36, 174, 248, 38, gfx->color565(22, 88, 52), greenC, "Erledigt!", 2, COL_WHITE);
+      drawBtn(36, 174, 248, 38, gfx->color565(22, 88, 52), greenC, tr("Erledigt!", "Done!"), 2, COL_WHITE);
     } else {
-      drawBtn(20, 174, 142, 38, gfx->color565(22, 126, 70), greenC, "ERLEDIGT", 2, COL_WHITE);
-      drawBtn(172, 174, 128, 38, cardBg, cardBd, "Tauschen", 2, COL_WHITE);
+      drawBtn(20, 174, 142, 38, gfx->color565(22, 126, 70), greenC, tr("ERLEDIGT", "COMPLETE"), 2, COL_WHITE);
+      drawBtn(172, 174, 128, 38, cardBg, cardBd, tr("Tauschen", "Swap"), 2, COL_WHITE);
     }
-    drawCentered("Hoch/Runter = Menue", 1, 222, COL_GREY);
+    drawCentered(tr("Hoch/Runter = Menue", "Up/Down = Menu"), 1, 222, COL_GREY);
   } else {
     char hdr[40];
-    snprintf(hdr, sizeof(hdr), "Lvl %u: %s", (unsigned)lvl, LVL_TITLES[lvl - 1]);
+    snprintf(hdr, sizeof(hdr), "Lvl %u: %s", (unsigned)lvl, tr(LVL_TITLES[lvl - 1], LVL_TITLES_EN[lvl - 1]));
     drawCentered(hdr, 2, 44, gold);
 
     uint32_t curBase = LVL_XP[lvl - 1];
@@ -4790,9 +5882,9 @@ static void drawQuestPage(uint32_t now) {
     gOut->fillRoundRect(bx, by, fillW, 12, 6, accent);
     gOut->drawRoundRect(bx, by, barW, 12, 6, cardBd);
 
-    if (lvl < LVL_N) snprintf(hdr, sizeof(hdr), "%lu / %lu XP | T:%u W:%u M:%u",
+    if (lvl < LVL_N) snprintf(hdr, sizeof(hdr), tr("%lu / %lu XP | T:%u W:%u M:%u", "%lu / %lu XP | D:%u W:%u M:%u"),
                               (unsigned long)qXp, (unsigned long)nxtBase, (unsigned)qDoneD, (unsigned)qDoneW, (unsigned)qDoneM);
-    else snprintf(hdr, sizeof(hdr), "%lu XP (MAX) | Gesamt:%u",
+    else snprintf(hdr, sizeof(hdr), tr("%lu XP (MAX) | Gesamt:%u", "%lu XP (MAX) | Total:%u"),
                   (unsigned long)qXp, (unsigned)(qDoneD + qDoneW + qDoneM));
     drawCentered(hdr, 1, 84, COL_GREY);
 
@@ -4802,15 +5894,15 @@ static void drawQuestPage(uint32_t now) {
       int rx = 24 + (i % 3) * 92;
       int ry = 100 + (i / 3) * 28;
       drawBtn(rx, ry, 86, 24, got ? gfx->color565(32, 68, 56) : cardBg, got ? gold : cardBd,
-              BADGE_NAMES[i], 1, got ? COL_WHITE : COL_GREY);
+              tr(BADGE_NAMES[i], BADGE_NAMES_EN[i]), 1, got ? COL_WHITE : COL_GREY);
     }
 
     char abuf[28], cbuf[28];
-    snprintf(abuf, sizeof(abuf), "Extra: %s", ACC_NAMES[accIdx]);
-    snprintf(cbuf, sizeof(cbuf), "Farbe: %s", colorDisplayName());
+    snprintf(abuf, sizeof(abuf), "Extra: %s", tr(ACC_NAMES[accIdx], ACC_NAMES_EN[accIdx]));
+    snprintf(cbuf, sizeof(cbuf), tr("Farbe: %s", "Color: %s"), colorDisplayName());
     drawBtn(16, 166, 138, 38, cardBg, accIdx ? accent : cardBd, abuf, 1, COL_WHITE);
     drawBtn(166, 166, 138, 38, cardBg, colIdx >= PAL_N ? gold : cardBd, cbuf, 1, COL_WHITE);
-    drawCentered("Tippen = Extra/Farbe wechseln", 1, 218, COL_GREY);
+    drawCentered(tr("Tippen = Extra/Farbe wechseln", "Tap = Switch Extra/Color"), 1, 218, COL_GREY);
   }
 }
 
@@ -5410,11 +6502,11 @@ static void drawCalPage(uint32_t now) {
   gOut->fillScreen(gfx->color565(10, 14, 18));
 
   if (!hasValidTime()) {
-    drawCentered("WOCHENKALENDER", 2, 24, accent);
-    drawCentered("Zeit nicht gestellt", 2, 92, COL_WHITE);
-    drawCentered("Bitte einmal mit der App", 1, 126, COL_GREY);
-    drawCentered("verbinden fuer Datum/Uhr.", 1, 142, COL_GREY);
-    drawCentered("Hoch/Runter = Menue", 1, 218, COL_GREY);
+    drawCentered(tr("WOCHENKALENDER", "WEEK CALENDAR"), 2, 24, accent);
+    drawCentered(tr("Zeit nicht gestellt", "Time not set"), 2, 92, COL_WHITE);
+    drawCentered(tr("Bitte einmal mit der App", "Connect once via app"), 1, 126, COL_GREY);
+    drawCentered(tr("verbinden fuer Datum/Uhr.", "to sync date & time."), 1, 142, COL_GREY);
+    drawCentered(tr("Hoch/Runter = Menue", "Up/Down = Menu"), 1, 218, COL_GREY);
     return;
   }
 
@@ -5435,9 +6527,9 @@ static void drawCalPage(uint32_t now) {
 
   char hdr[40];
   if (monTm.tm_mon == sunTm.tm_mon) {
-    snprintf(hdr, sizeof(hdr), "KW %02d  |  %s %d", isoWeekNumber(monTm), MON_FULL[monTm.tm_mon % 12], monTm.tm_year + 1900);
+    snprintf(hdr, sizeof(hdr), tr("KW %02d  |  %s %d", "WK %02d  |  %s %d"), isoWeekNumber(monTm), tr(MON_FULL[monTm.tm_mon % 12], MON_FULL_EN[monTm.tm_mon % 12]), monTm.tm_year + 1900);
   } else {
-    snprintf(hdr, sizeof(hdr), "KW %02d  |  %s/%s %d", isoWeekNumber(monTm), MON[monTm.tm_mon % 12], MON[sunTm.tm_mon % 12], sunTm.tm_year + 1900);
+    snprintf(hdr, sizeof(hdr), tr("KW %02d  |  %s/%s %d", "WK %02d  |  %s/%s %d"), isoWeekNumber(monTm), tr(MON[monTm.tm_mon % 12], MON_EN[monTm.tm_mon % 12]), tr(MON[sunTm.tm_mon % 12], MON_EN[sunTm.tm_mon % 12]), sunTm.tm_year + 1900);
   }
   drawCentered(hdr, 2, 12, accent);
 
@@ -5464,7 +6556,7 @@ static void drawCalPage(uint32_t now) {
     gOut->setTextSize(1);
     gOut->setTextColor(txtW);
     gOut->setCursor(px + (pw - 12) / 2, py + 12);
-    gOut->print(WD_MO[k]);
+    gOut->print(tr(WD_MO[k], WD_MO_EN[k]));
 
     char dbuf[4];
     snprintf(dbuf, sizeof(dbuf), "%d", dTm.tm_mday);
@@ -5477,14 +6569,14 @@ static void drawCalPage(uint32_t now) {
     if (isToday) fCirc(px + pw / 2, py + 72, 3, COL_BLACK);
   }
 
-  snprintf(hdr, sizeof(hdr), "Heute: %s, %02d.%02d.%d", WD[todayTm.tm_wday % 7], todayTm.tm_mday, todayTm.tm_mon + 1, todayTm.tm_year + 1900);
+  snprintf(hdr, sizeof(hdr), tr("Heute: %s, %02d.%02d.%d", "Today: %s, %02d/%02d/%d"), tr(WD[todayTm.tm_wday % 7], WD_EN[todayTm.tm_wday % 7]), todayTm.tm_mday, todayTm.tm_mon + 1, todayTm.tm_year + 1900);
   drawCentered(hdr, 2, 154, COL_WHITE);
 
   drawBtn(34, 180, 68, 36, cardBg, borderCol, "<", 2, COL_WHITE);
   drawBtn(112, 180, 96, 36, (calWeekOffset == 0) ? cardBg : accent, (calWeekOffset == 0) ? accent : COL_WHITE,
-          "Heute", 2, (calWeekOffset == 0) ? COL_WHITE : COL_BLACK);
+          tr("Heute", "Today"), 2, (calWeekOffset == 0) ? COL_WHITE : COL_BLACK);
   drawBtn(218, 180, 68, 36, cardBg, borderCol, ">", 2, COL_WHITE);
-  drawCentered("< Heute > = Woche | Hoch = Menue", 1, 224, COL_GREY);
+  drawCentered(tr("< Heute > = Woche | Hoch = Menue", "< Today > = Week | Up = Menu"), 1, 224, COL_GREY);
 }
 
 static void handleCalTap(int px, int py, uint32_t now) {
@@ -5512,24 +6604,24 @@ static void drawDayOverlay(uint32_t now) {
   struct tm ti;
   if (getLocalTm(ti)) {
     char buf[36];
-    snprintf(buf, sizeof(buf), "%s %d", MON_FULL[ti.tm_mon % 12], ti.tm_year + 1900);
+    snprintf(buf, sizeof(buf), "%s %d", tr(MON_FULL[ti.tm_mon % 12], MON_FULL_EN[ti.tm_mon % 12]), ti.tm_year + 1900);
     drawCentered(buf, 2, 22, COL_WHITE);
-    drawCentered(WD_FULL[ti.tm_wday % 7], 2, 54, accent);
+    drawCentered(tr(WD_FULL[ti.tm_wday % 7], WD_FULL_EN[ti.tm_wday % 7]), 2, 54, accent);
     snprintf(buf, sizeof(buf), "%d", ti.tm_mday);
     drawCentered(buf, 7, 82, COL_WHITE);
     fRect(48, 148, W - 48, 149, gfx->color565(64, 76, 98));
-    snprintf(buf, sizeof(buf), "KW %02d  |  %02d:%02d Uhr", isoWeekNumber(ti), ti.tm_hour, ti.tm_min);
+    snprintf(buf, sizeof(buf), tr("KW %02d  |  %02d:%02d Uhr", "WK %02d  |  %02d:%02d"), isoWeekNumber(ti), ti.tm_hour, ti.tm_min);
     drawCentered(buf, 2, 160, COL_WHITE);
     int yr = ti.tm_year + 1900;
     bool leap = ((yr % 4 == 0 && yr % 100 != 0) || (yr % 400 == 0));
-    snprintf(buf, sizeof(buf), "Tag %d / %d", ti.tm_yday + 1, leap ? 366 : 365);
+    snprintf(buf, sizeof(buf), tr("Tag %d / %d", "Day %d / %d"), ti.tm_yday + 1, leap ? 366 : 365);
     drawCentered(buf, 1, 188, COL_GREY);
   } else {
-    drawCentered("AKTUELLER TAG", 2, 22, COL_WHITE);
+    drawCentered(tr("AKTUELLER TAG", "TODAY"), 2, 22, COL_WHITE);
     drawCentered("--", 6, 86, COL_WHITE);
-    drawCentered("Zeit via Handy-App senden", 1, 166, COL_GREY);
+    drawCentered(tr("Zeit via Handy-App senden", "Send time via phone app"), 1, 166, COL_GREY);
   }
-  drawCentered("Tippen zum Schliessen", 1, 212, COL_GREY);
+  drawCentered(tr("Tippen zum Schliessen", "Tap to close"), 1, 212, COL_GREY);
 }
 
 static void drawClockPage() {
@@ -5544,13 +6636,13 @@ static void drawClockPage() {
   drawCentered(buf, 7, 36, accent);
 
   if (ok) {
-    snprintf(buf, sizeof(buf), "%s %02d.%02d.%d", WD[ti.tm_wday], ti.tm_mday, ti.tm_mon + 1, ti.tm_year + 1900);
+    snprintf(buf, sizeof(buf), "%s %02d.%02d.%d", tr(WD[ti.tm_wday], WD_EN[ti.tm_wday]), ti.tm_mday, ti.tm_mon + 1, ti.tm_year + 1900);
     drawCentered(buf, 2, 110, COL_WHITE);
   }
-  const char *btStr = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (BMO)");
+  const char *btStr = !btEnabled ? tr("BT: Aus", "BT: Off") : (bleConnected ? tr("BT: Verbunden", "BT: Connected") : tr("BT: Bereit (BMO)", "BT: Ready (BMO)"));
   drawCentered(btStr, 2, 148, bleConnected ? accent : COL_GREY);
-  drawCentered(ok ? "2x Tippen = Aktueller Tag" : "Zeit per Handy-BT senden", 1, 188, COL_GREY);
-  drawCentered("Hoch/Runter = Menue", 1, 216, COL_GREY);
+  drawCentered(ok ? tr("2x Tippen = Aktueller Tag", "2x Tap = Today") : tr("Zeit per Handy-BT senden", "Send time via phone BT"), 1, 188, COL_GREY);
+  drawCentered(tr("Hoch/Runter = Menue", "Up/Down = Menu"), 1, 216, COL_GREY);
 }
 
 // ---------------------------------------------------- 365 Kalendersprueche & Abreisskalender-Ansicht
@@ -5559,10 +6651,11 @@ static const char *pickQuote(bool allowShift = true) {
   int day = getLocalTm(ti) ? ti.tm_yday : 0;
   int sh = allowShift ? quoteShift : 0;
   int i = day + sh;
-  if (tone_ == 0) return SARK[((i % NS) + NS) % NS];
-  if (tone_ == 1) return LIEB[((i % NL) + NL) % NL];
-  if (((i % 2) + 2) % 2 == 0) return SARK[((i % NS) + NS) % NS];
-  return LIEB[(((i / 2) % NL) + NL) % NL];
+  if (tone_ == 0) { int idx = ((i % NS) + NS) % NS; return tr(SARK[idx], SARK_EN[idx]); }
+  if (tone_ == 1) { int idx = ((i % NL) + NL) % NL; return tr(LIEB[idx], LIEB_EN[idx]); }
+  if (((i % 2) + 2) % 2 == 0) { int idx = ((i % NS) + NS) % NS; return tr(SARK[idx], SARK_EN[idx]); }
+  int idx = (((i / 2) % NL) + NL) % NL;
+  return tr(LIEB[idx], LIEB_EN[idx]);
 }
 
 static void triggerDailyQuote(bool force = false) {
@@ -5601,13 +6694,14 @@ static void drawQuoteCalendarCard(bool showOk) {
   struct tm ti;
   if (getLocalTm(ti)) {
     char dbuf[24];
-    snprintf(dbuf, sizeof(dbuf), "%s, %d. %s", WD[ti.tm_wday], ti.tm_mday, MON[ti.tm_mon % 12]);
+    if (lang == 1) snprintf(dbuf, sizeof(dbuf), "%s, %s %d", WD_EN[ti.tm_wday], MON_EN[ti.tm_mon % 12], ti.tm_mday);
+    else snprintf(dbuf, sizeof(dbuf), "%s, %d. %s", WD[ti.tm_wday], ti.tm_mday, MON[ti.tm_mon % 12]);
     drawCentered(dbuf, 2, 19, COL_WHITE);
   } else {
-    drawCentered("GUTEN MORGEN", 2, 19, COL_WHITE);
+    drawCentered(tr("GUTEN MORGEN", "GOOD MORNING"), 2, 19, COL_WHITE);
   }
 
-  drawCentered("KALENDERSPRUCH", 1, 50, accent);
+  drawCentered(tr("KALENDERSPRUCH", "DAILY QUOTE"), 1, 50, accent);
   const char *srcQ = (showOk && dailyQuoteText.length()) ? dailyQuoteText.c_str() : pickQuote(!showOk);
   int qlen = (int)strlen(srcQ);
   bool big = (qlen <= 44);
@@ -5616,7 +6710,7 @@ static void drawQuoteCalendarCard(bool showOk) {
   if (showOk) {
     drawBtn(90, 180, 140, 40, accent, COL_WHITE, "OK", 2, COL_BLACK);
   } else {
-    drawCentered("Tippen = naechster Spruch", 1, 214, COL_GREY);
+    drawCentered(tr("Tippen = naechster Spruch", "Tap = Next quote"), 1, 214, COL_GREY);
   }
 }
 
@@ -5639,7 +6733,7 @@ static void resolveMood(int idx, uint8_t &fig, uint32_t &ring, const char *&text
   if (idx < DOODLE_N) {
     fig = PRESET_MOODS[idx].fig;
     ring = PRESET_MOODS[idx].ring;
-    text = PRESET_MOODS[idx].text;
+    text = tr(PRESET_MOODS[idx].text, PRESET_MOODS_EN[idx]);
     isCustom = false;
     return;
   }
@@ -5655,7 +6749,7 @@ static void resolveMood(int idx, uint8_t &fig, uint32_t &ring, const char *&text
     }
     seen++;
   }
-  fig = PRESET_MOODS[0].fig; ring = PRESET_MOODS[0].ring; text = PRESET_MOODS[0].text; isCustom = false;
+  fig = PRESET_MOODS[0].fig; ring = PRESET_MOODS[0].ring; text = tr(PRESET_MOODS[0].text, PRESET_MOODS_EN[0]); isCustom = false;
 }
 static int slotToMoodIndex(int slot) {
   int pos = DOODLE_N;
@@ -5777,9 +6871,9 @@ static void drawDndStatus(uint32_t now) {
     gOut->drawRoundRect(8, 8, W - 16, H - 16, 10, rim);
     for (int r = 20; r <= 23; r++) gOut->drawCircle(CX, 46, r, COL_WHITE);
     fRect(CX - 14, 43, CX + 14, 49, COL_WHITE);
-    drawCentered("BITTE NICHT", 3, 84, COL_WHITE);
-    drawCentered("STOEREN!", 3, 114, COL_WHITE);
-    drawCentered("Fokus / Beschaeftigt", 2, 154, gfx->color565(255, 210, 215));
+    drawCentered(tr("BITTE NICHT", "DO NOT"), 3, 84, COL_WHITE);
+    drawCentered(tr("STOEREN!", "DISTURB!"), 3, 114, COL_WHITE);
+    drawCentered(tr("Fokus / Beschaeftigt", "Focus / Busy"), 2, 154, gfx->color565(255, 210, 215));
   } else {
     uint16_t bg = gfx->color565(18, 145, 72);
     uint16_t rim = gfx->color565(115, 250, 165);
@@ -5789,11 +6883,11 @@ static void drawDndStatus(uint32_t now) {
     for (int r = 20; r <= 23; r++) gOut->drawCircle(CX, 46, r, COL_WHITE);
     fLine(CX - 10, 46, CX - 2, 54, 4, COL_WHITE);
     fLine(CX - 2, 54, CX + 12, 38, 4, COL_WHITE);
-    drawCentered("DU KANNST MICH", 2, 86, COL_WHITE);
-    drawCentered("GERNE ANSPRECHEN!", 2, 114, COL_WHITE);
-    drawCentered("Bin frei / Offen", 2, 154, gfx->color565(210, 255, 225));
+    drawCentered(tr("DU KANNST MICH", "FEEL FREE TO"), 2, 86, COL_WHITE);
+    drawCentered(tr("GERNE ANSPRECHEN!", "SAY HELLO!"), 2, 114, COL_WHITE);
+    drawCentered(tr("Bin frei / Offen", "Available / Open"), 2, 154, gfx->color565(210, 255, 225));
   }
-  drawCentered("Tippen = Wechseln | ^ Moods", 1, 212, COL_WHITE);
+  drawCentered(tr("Tippen = Wechseln | ^ Moods", "Tap = Switch | ^ Moods"), 1, 212, COL_WHITE);
 }
 
 static void drawMoodPage(uint32_t now) {
@@ -5862,7 +6956,7 @@ static void drawMoodPage(uint32_t now) {
 
 // ---------------------------------------------------- Kalender-Push Overlay & Erinnerung
 static void triggerCalNotif(const String &title, const String &timeStr, const String &body, uint32_t now) {
-  notif.title = asciiClean(title); if (notif.title.length() == 0) notif.title = "Termin";
+  notif.title = asciiClean(title); if (notif.title.length() == 0) notif.title = tr("Termin", "Event");
   notif.timeStr = asciiClean(timeStr);
   notif.body = asciiClean(body);
   notif.active = true;
@@ -5882,8 +6976,8 @@ static void checkEventReminders(uint32_t now) {
     if (diff >= -60 && diff <= 900) {
       dayEvents[i].reminded = true;
       char bmsg[28];
-      if (diff <= 60) strcpy(bmsg, "Beginnt jetzt!");
-      else snprintf(bmsg, sizeof(bmsg), "In %d Min", (int)(diff / 60));
+      if (diff <= 60) strcpy(bmsg, tr("Beginnt jetzt!", "Starting now!"));
+      else snprintf(bmsg, sizeof(bmsg), tr("In %d Min", "In %d min"), (int)(diff / 60));
       triggerCalNotif(dayEvents[i].title, dayEvents[i].timeStr, bmsg, now);
       return;
     }
@@ -5896,7 +6990,7 @@ static void drawNotifOverlay(uint32_t now) {
   gOut->fillScreen(gfx->color565(14, 18, 26));
   gOut->drawRoundRect(6, 6, W - 12, H - 12, 12, accent);
   gOut->drawRoundRect(8, 8, W - 16, H - 16, 10, accent);
-  drawCentered("TERMIN", 2, 18, accent);
+  drawCentered(tr("TERMIN", "EVENT"), 2, 18, accent);
   if (notif.timeStr.length() > 0) drawCentered(notif.timeStr.c_str(), 2, 46, COL_WHITE);
   drawWrappedAt(notif.title.c_str(), 2, COL_WHITE, 23, 104, 3);
   if (notif.body.length() > 0) drawWrappedAt(notif.body.c_str(), 1, COL_GREY, 40, 152, 2);
@@ -5936,7 +7030,7 @@ static bool setTimeFromEpoch(time_t epoch, uint32_t now) {
   tv.tv_sec = epoch;
   tv.tv_usec = 0;
   settimeofday(&tv, nullptr);
-  statusMsg = "Zeit synchronisiert!";
+  statusMsg = tr("Zeit synchronisiert!", "Time synced!");
   statusMsgUntil = now + 3500;
   pageDirty = true;
   return true;
@@ -5984,7 +7078,7 @@ static void updateBleStateChar() {
              ",\"qd\":" + String(isQuestDone(0) ? 1 : 0) + ",\"qw\":" + String(isQuestDone(1) ? 1 : 0) +
              ",\"qm\":" + String(isQuestDone(2) ? 1 : 0) + ",\"qtot\":" + String(qDoneD + qDoneW + qDoneM) +
              ",\"qstr\":" + String(qStreak) + ",\"qbdg\":" + String(qBadges) +
-             ",\"acc\":" + String(accIdx) + "}";
+             ",\"acc\":" + String(accIdx) + ",\"lang\":" + String(lang) + "}";
   bleStateChar->setValue((uint8_t *)j.c_str(), j.length());
   if (bleConnected && btEnabled) bleStateChar->notify();
 }
@@ -6129,6 +7223,10 @@ static void applyBleCommand(const String &kv, uint32_t now) {
       colIdx = PAL_N;
       prefs.putUInt("ccol", customCol); prefs.putUChar("col", colIdx);
     }
+  } else if (k == "lang") {
+    lang = (v.toInt() == 1) ? 1 : 0;
+    prefs.putUChar("lang", lang);
+    langSetupActive = false;
   } else if (k == "tone") {
     tone_ = (uint8_t)constrain((int)v.toInt(), 0, 2);
     prefs.putUChar("tone", tone_);
@@ -6175,7 +7273,7 @@ static void applyBleCommand(const String &kv, uint32_t now) {
       saveDayEvent(slot, v.substring(p1 + 1, p2), (ts > 1700000000LL) ? (time_t)ts : 0, v.substring(p3 + 1));
     }
   } else if (k == "test") {
-    triggerCalNotif("Zahnarzt", "14:30", "In 15 Min - Praxis Dr. Weber", now);
+    triggerCalNotif(tr("Zahnarzt", "Dentist"), "14:30", tr("In 15 Min - Praxis Dr. Weber", "In 15 min - Dr. Weber Office"), now);
   } else if (k == "mood") {
     moodIdx = (uint8_t)constrain((int)v.toInt(), 0, totalMoodCount() - 1);
     prefs.putUChar("mood", moodIdx); page = P_MOOD; moodSub = 0;
@@ -6280,6 +7378,52 @@ static void drawTwoLineBtn(int x, int y, int w, int h, uint16_t fill, uint16_t b
   gOut->print(valLbl);
 }
 
+static void drawMiniFlag(int x, int y, int w, int h, bool isEN) {
+  if (!isEN) {
+    int sh = h / 3;
+    gOut->fillRect(x, y, w, sh, COL_BLACK);
+    gOut->fillRect(x, y + sh, w, sh, gfx->color565(220, 42, 42));
+    gOut->fillRect(x, y + sh * 2, w, h - sh * 2, gfx->color565(255, 204, 0));
+  } else {
+    gOut->fillRect(x, y, w, h, gfx->color565(18, 48, 128));
+    gOut->fillRect(x + w / 2 - 4, y, 8, h, COL_WHITE);
+    gOut->fillRect(x, y + h / 2 - 4, w, 8, COL_WHITE);
+    gOut->fillRect(x + w / 2 - 2, y, 4, h, gfx->color565(215, 36, 46));
+    gOut->fillRect(x, y + h / 2 - 2, w, 4, gfx->color565(215, 36, 46));
+  }
+  gOut->drawRect(x, y, w, h, COL_WHITE);
+}
+
+static void drawLangPicker() {
+  uint16_t accent = eyeColor();
+  uint16_t cardBg = gfx->color565(20, 26, 34);
+  gOut->fillScreen(gfx->color565(10, 14, 18));
+  gOut->drawRoundRect(6, 6, W - 12, H - 12, 12, accent);
+  drawCentered("SPRACHE / LANGUAGE", 2, 18, accent);
+
+  gOut->fillRoundRect(24, 56, 272, 64, 12, cardBg);
+  gOut->drawRoundRect(24, 56, 272, 64, 12, accent);
+  drawMiniFlag(42, 70, 54, 36, false);
+  gOut->setTextSize(3); gOut->setTextColor(COL_WHITE);
+  gOut->setCursor(116, 77); gOut->print("DEUTSCH");
+
+  gOut->fillRoundRect(24, 132, 272, 64, 12, cardBg);
+  gOut->drawRoundRect(24, 132, 272, 64, 12, accent);
+  drawMiniFlag(42, 146, 54, 36, true);
+  gOut->setTextSize(3); gOut->setTextColor(COL_WHITE);
+  gOut->setCursor(116, 153); gOut->print("ENGLISH");
+
+  drawCentered("Jederzeit im Menue / Change in Menu", 1, 212, COL_GREY);
+}
+
+static void handleLangPickerTap(int x, int y) {
+  if (hitRect(x, y, 16, 48, 288, 76)) {
+    lang = 0; prefs.putUChar("lang", 0); langSetupActive = false; pageDirty = true; updateBleStateChar();
+  } else if (hitRect(x, y, 16, 124, 288, 76)) {
+    lang = 1; prefs.putUChar("lang", 1); langSetupActive = false; pageDirty = true; updateBleStateChar();
+  }
+}
+
 static void drawSettingsPage(uint32_t now) {
   (void)now;
   uint16_t accent = eyeColor();
@@ -6290,47 +7434,52 @@ static void drawSettingsPage(uint32_t now) {
   gOut->fillScreen(gfx->color565(10, 14, 18));
 
   if (setPage == 0) {
-    drawCentered("BMO EINSTELLUNGEN 1/2", 2, 8, accent);
-    const char *btLbl = !btEnabled ? "BT: Aus" : (bleConnected ? "BT: Verbunden" : "BT: Bereit (BMO)");
-    drawBtn(16, 30, 288, 30, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
+    drawCentered(tr("BMO MENUE 1/2", "BMO MENU 1/2"), 2, 8, accent);
+    const char *btLbl = !btEnabled ? tr("BT: Aus", "BT: Off") : (bleConnected ? tr("BT: Verb.", "BT: Conn.") : "BT: BMO");
+    drawBtn(16, 30, 182, 30, cardBg, bleConnected ? accent : (btEnabled ? greenBd : cardBd), btLbl, 2, COL_WHITE);
+    drawBtn(204, 30, 100, 30, cardBg, accent, (lang == 1) ? "ENGLISH" : "DEUTSCH", 2, COL_WHITE);
 
-    drawTwoLineBtn(16, 66, 138, 36, cardBg, emotionsOn ? greenBd : cardBd, "EMOTIONEN", emotionsOn ? "An" : "Aus");
-    drawTwoLineBtn(166, 66, 138, 36, cardBg, mouthOn ? greenBd : cardBd, "MUND", mouthOn ? "An" : "Aus");
+    const char *onLbl = tr("An", "On");
+    const char *offLbl = tr("Aus", "Off");
+    drawTwoLineBtn(16, 66, 138, 36, cardBg, emotionsOn ? greenBd : cardBd, tr("EMOTIONEN", "EMOTIONS"), emotionsOn ? onLbl : offLbl);
+    drawTwoLineBtn(166, 66, 138, 36, cardBg, mouthOn ? greenBd : cardBd, tr("MUND", "MOUTH"), mouthOn ? onLbl : offLbl);
 
-    drawTwoLineBtn(16, 108, 138, 36, cardBg, pupilOn ? greenBd : cardBd, "GLANZ", pupilOn ? "An" : "Aus");
-    drawTwoLineBtn(166, 108, 138, 36, cardBg, cardBd, "SPRUCH-TON", TONE_LABELS[tone_]);
+    drawTwoLineBtn(16, 108, 138, 36, cardBg, pupilOn ? greenBd : cardBd, tr("GLANZ", "SHINE"), pupilOn ? onLbl : offLbl);
+    drawTwoLineBtn(166, 108, 138, 36, cardBg, cardBd, tr("SPRUCH-TON", "QUOTES"), tr(TONE_LABELS[tone_], TONE_LABELS_EN[tone_]));
 
-    drawTwoLineBtn(16, 150, 138, 36, cardBg, accent, "HELLIGKEIT", BRI_LABELS[briLevel]);
-    drawBtn(166, 150, 138, 36, cardBg, accent, "Aussehen 2/2 >", 1, COL_WHITE);
+    drawTwoLineBtn(16, 150, 138, 36, cardBg, accent, tr("HELLIGKEIT", "BRIGHTNESS"), tr(BRI_LABELS[briLevel], BRI_LABELS_EN[briLevel]));
+    drawBtn(166, 150, 138, 36, cardBg, accent, tr("Aussehen 2/2 >", "Look 2/2 >"), 1, COL_WHITE);
 
-    drawBtn(16, 194, 288, 38, accent, COL_WHITE, "< Zurueck zum BMO", 2, COL_BLACK);
+    drawBtn(16, 194, 288, 38, accent, COL_WHITE, tr("< Zurueck zum BMO", "< Back to BMO"), 2, COL_BLACK);
   } else {
-    drawCentered("BMO AUSSEHEN 2/2", 2, 8, accent);
+    drawCentered(tr("BMO AUSSEHEN 2/2", "BMO LOOK 2/2"), 2, 8, accent);
 
-    drawTwoLineBtn(16, 32, 138, 40, cardBg, cardBd, "AUGENFORM", SHAPE_NAMES[eyeShape]);
+    drawTwoLineBtn(16, 32, 138, 40, cardBg, cardBd, tr("AUGENFORM", "EYE SHAPE"), tr(SHAPE_NAMES[eyeShape], SHAPE_NAMES_EN[eyeShape]));
     gOut->fillRoundRect(166, 32, 138, 40, 8, cardBg);
     gOut->drawRoundRect(166, 32, 138, 40, 8, cardBd);
+    const char *cl = tr("FARBE", "COLOR");
     gOut->setTextSize(1); gOut->setTextColor(gfx->color565(165, 175, 190));
-    gOut->setCursor(166 + (138 - 30) / 2, 38); gOut->print("FARBE");
+    gOut->setCursor(166 + (138 - (int)strlen(cl) * 6) / 2, 38); gOut->print(cl);
     fCirc(166 + 69, 57, 9, accent);
     gOut->drawCircle(166 + 69, 57, 10, COL_WHITE);
 
-    drawTwoLineBtn(16, 78, 138, 40, cardBg, cardBd, "MUND-FORM", MOUTH_LABELS[mouthSel]);
-    drawTwoLineBtn(166, 78, 138, 40, cardBg, accIdx ? accent : cardBd, "EXTRA", ACC_NAMES[accIdx]);
+    drawTwoLineBtn(16, 78, 138, 40, cardBg, cardBd, tr("MUND-FORM", "MOUTH"), tr(MOUTH_LABELS[mouthSel], MOUTH_LABELS_EN[mouthSel]));
+    drawTwoLineBtn(166, 78, 138, 40, cardBg, accIdx ? accent : cardBd, "EXTRA", tr(ACC_NAMES[accIdx], ACC_NAMES_EN[accIdx]));
 
-    drawTwoLineBtn(16, 124, 138, 40, cardBg, gfx->color565(250, 180, 70), "TREIBER (Reset)", DRV_LABELS[drvMode]);
-    drawTwoLineBtn(166, 124, 138, 40, cardBg, cardBd, "TOUCH-ACHSE", TFLIP_LABELS[touchFlip]);
+    drawTwoLineBtn(16, 124, 138, 40, cardBg, gfx->color565(250, 180, 70), tr("TREIBER (Reset)", "DRIVER (Reset)"), DRV_LABELS[drvMode]);
+    drawTwoLineBtn(166, 124, 138, 40, cardBg, cardBd, tr("TOUCH-ACHSE", "TOUCH AXIS"), TFLIP_LABELS[touchFlip]);
 
-    drawBtn(16, 176, 138, 44, cardBg, accent, "< Seite 1/2", 2, COL_WHITE);
-    drawBtn(166, 176, 138, 44, accent, COL_WHITE, "Fertig", 2, COL_BLACK);
-    drawCentered("Tippen = Aendern | Fertig = Zurueck", 1, 226, COL_GREY);
+    drawBtn(16, 176, 138, 44, cardBg, accent, tr("< Seite 1/2", "< Page 1/2"), 2, COL_WHITE);
+    drawBtn(166, 176, 138, 44, accent, COL_WHITE, tr("Fertig", "Done"), 2, COL_BLACK);
+    drawCentered(tr("Tippen = Aendern | Fertig = Zurueck", "Tap = Change | Done = Back"), 1, 226, COL_GREY);
   }
 }
 
 static void handleSettingsTap(int x, int y, uint32_t now) {
   (void)now;
   if (setPage == 0) {
-    if (hitRect(x, y, 16, 30, 288, 30)) { setBluetoothEnabled(!btEnabled); updateBleStateChar(); }
+    if (hitRect(x, y, 16, 30, 182, 30)) { setBluetoothEnabled(!btEnabled); updateBleStateChar(); }
+    else if (hitRect(x, y, 204, 30, 100, 30)) { lang = (lang == 0) ? 1 : 0; prefs.putUChar("lang", lang); updateBleStateChar(); }
     else if (hitRect(x, y, 16, 66, 138, 36)) {
       emotionsOn = !emotionsOn; prefs.putBool("emo", emotionsOn);
       if (!emotionsOn) { cur = nxt = E_NEUTRAL; joyUntil = 0; swapPending = false; }
@@ -6445,6 +7594,11 @@ static void handleTouch(uint32_t now) {
     int dxl = lxLog - sx, dyl = lyLog - sy;
     int ax = abs(dxl), ay = abs(dyl);
 
+    if (langSetupActive) {
+      if (dur < 700 && ax < 60 && ay < 60) handleLangPickerTap(lxLog, lyLog);
+      lastGlobalTap = 0;
+      return;
+    }
     if ((int32_t)(questCelebUntil - now) > 0) {
       questCelebUntil = 0; lastGlobalTap = 0; pageDirty = true;
       return;
@@ -6584,7 +7738,9 @@ static void handleButton(uint32_t now) {
       digitalWrite(LED_B, LOW); delay(180); digitalWrite(LED_B, HIGH);
       ESP.restart();
     } else if (d > 30) {
-      if (page == P_SETTINGS) {
+      if (langSetupActive) {
+        lang = 0; prefs.putUChar("lang", 0); langSetupActive = false; pageDirty = true; updateBleStateChar();
+      } else if (page == P_SETTINGS) {
         page = prevMainPage;
         setPage = 0;
         pageDirty = true;
@@ -6619,6 +7775,9 @@ void setup() {
 
   prefs.begin("bmo", false);
   rotK = prefs.getUChar("rot", 1);
+  uint8_t savedLang = prefs.getUChar("lang", 255);
+  if (savedLang > 1) { lang = 0; langSetupActive = true; }
+  else { lang = savedLang; langSetupActive = false; }
   if (rotK != 1 && rotK != 3) rotK = 1;
   drvMode = prefs.getUChar("drv", 0) % 4;
   touchFlip = prefs.getUChar("tflp", 0) % 8;
@@ -6643,8 +7802,8 @@ void setup() {
   loadDayEvents();
 
   initDisplayDriver();
-  drawEyesPage(millis(), true);
-  prevPageDrawn = P_EYES;
+  if (langSetupActive) { gOut = gfx; drawLangPicker(); prevPageDrawn = 254; }
+  else { drawEyesPage(millis(), true); prevPageDrawn = P_EYES; }
 
   if (btEnabled) initBLE();
 
@@ -6667,7 +7826,7 @@ void loop() {
   if (notif.active && (now - notif.shownAt > 60000)) { notif.active = false; pageDirty = true; }
   if (dayOverlayActive && (now - dayOverlayAt > 30000)) { dayOverlayActive = false; pageDirty = true; }
 
-  bool isLiveFace = !notif.active && !dailyQuoteActive && ((int32_t)(questCelebUntil - now) <= 0) &&
+  bool isLiveFace = !langSetupActive && !notif.active && !dailyQuoteActive && ((int32_t)(questCelebUntil - now) <= 0) &&
                     !dayOverlayActive && (page == P_EYES);
 
   if (isLiveFace) {
@@ -6702,7 +7861,8 @@ void loop() {
   if (!pageDirty) return;
 
   gOut = gfx;
-  if (notif.active) { drawNotifOverlay(now); prevPageDrawn = 251; }
+  if (langSetupActive) { drawLangPicker(); prevPageDrawn = 254; }
+  else if (notif.active) { drawNotifOverlay(now); prevPageDrawn = 251; }
   else if (dailyQuoteActive) { drawDailyQuoteOverlay(); prevPageDrawn = 252; }
   else if (dayOverlayActive) { drawDayOverlay(now); prevPageDrawn = 253; }
   else if (page == P_MOOD) { drawMoodPage(now); prevPageDrawn = P_MOOD; }
