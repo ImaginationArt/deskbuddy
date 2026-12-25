@@ -3321,7 +3321,7 @@ static bool rtcOk = false;
 static bool pmuOk = false, battPresent = false, battCharging = false, lowBattMode = false;
 static uint8_t battPct = 100, lowBattHits = 0;
 static uint16_t battMv = 0;
-static bool emotionsOn = true, mouthOn = false, pupilOn = false;
+static bool emotionsOn = true, mouthOn = false;
 static float lid = 1.0f;        // 1 = Augen offen, 0 = zu
 static int skepSide = 1;        // welches Auge beim skeptischen Blick halb zu ist
 static uint32_t blinkT0 = 0, nextBlink = 2500, exprUntil = 3000, nextGaze = 1000, lastFrame = 0, joyUntil = 0;
@@ -5453,9 +5453,25 @@ static uint16_t eyeColor() {
   Rgb c = eyeRgb();
   return gfx->color565(c.r, c.g, c.b);
 }
-static uint16_t eyeColorLight() {  // aufgehellter Glanzton fuer Cartoon-Iris
+static uint16_t eyeShade(float darkMul, float whiteMix) {  // 3D-Abstufung fuer plastische Augen
   Rgb c = eyeRgb();
-  return gfx->color565((c.r + 255) / 2, (c.g + 255) / 2, (c.b + 255) / 2);
+  float lum = (0.299f * c.r + 0.587f * c.g + 0.114f * c.b) / 255.0f;
+  float r = c.r * darkMul;
+  float g = c.g * darkMul;
+  float b = c.b * darkMul;
+  if (lum > 0.85f && darkMul < 0.99f) {  // Weiss erhaelt kuehlen Rand-Schatten fuer echte 3D-Tiefe
+    r *= 0.92f;
+    g *= 0.96f;
+    b = min(255.0f, b * 1.04f);
+  }
+  if (whiteMix > 0.0f) {
+    r = r + (255.0f - r) * whiteMix;
+    g = g + (255.0f - g) * whiteMix;
+    b = b + (255.0f - b) * whiteMix;
+  }
+  return gfx->color565((uint8_t)constrain((int)roundf(r), 0, 255),
+                       (uint8_t)constrain((int)roundf(g), 0, 255),
+                       (uint8_t)constrain((int)roundf(b), 0, 255));
 }
 static void fEll(int cx, int cy, int rx, int ry, uint16_t c) {
   if (rx < 1 || ry < 1) return;
@@ -6173,50 +6189,87 @@ static void handleQuestTap(int x, int y, uint32_t now) {
 // ---------------------------------------------------- Augen
 static inline int sc(float v, float scale) { return max(1, (int)roundf(v * scale)); }
 
+static void drawCapsule(int cx, int cy, int rx, int ry, uint16_t col) {
+  if (rx < 1 || ry < 1) return;
+  if (ry <= rx) { fCirc(cx, cy, max(rx, ry), col); return; }
+  fRect(cx - rx, cy - ry + rx, cx + rx, cy + ry - rx, col);
+  fCirc(cx, cy - ry + rx, rx, col);
+  fCirc(cx, cy + ry - rx, rx, col);
+}
+
+static void drawDomedOval(int ex, int ey, int rx, int ry, float scale) {
+  static const float LAY_F[7] = {1.00f, 0.94f, 0.86f, 0.77f, 0.66f, 0.52f, 0.36f};
+  static const float LAY_D[7] = {0.44f, 0.60f, 0.76f, 0.92f, 1.00f, 1.00f, 1.00f};
+  static const float LAY_W[7] = {0.00f, 0.00f, 0.00f, 0.00f, 0.08f, 0.22f, 0.36f};
+  int gxOff = constrain((int)(gx * 0.16f), -sc(8, scale), sc(8, scale));
+  int gyOff = constrain((int)(gy * 0.12f), -sc(6, scale), sc(6, scale));
+  float apexX = (float)(gxOff - sc(3, scale));
+  float apexY = (float)(gyOff - sc(5, scale));
+  for (int i = 0; i < 7; i++) {
+    float t = i / 6.0f;
+    int cx = ex + (int)roundf(apexX * t);
+    int cy = ey + (int)roundf(apexY * t);
+    int lrx = max(1, (int)roundf(rx * LAY_F[i]));
+    int lry = max(1, (int)roundf(ry * LAY_F[i]));
+    fEll(cx, cy, lrx, lry, eyeShade(LAY_D[i], LAY_W[i]));
+  }
+  fEll(ex + sc(6, scale), ey + (int)(ry * 0.62f),
+       max(2, (int)(rx * 0.36f)), max(2, (int)(ry * 0.11f)), eyeShade(1.0f, 0.16f));
+  int hx = ex + gxOff / 2 - (int)(rx * 0.32f);
+  int hy = ey + gyOff / 2 - (int)(ry * 0.42f);
+  fEll(hx, hy, max(2, (int)(rx * 0.25f)), max(2, (int)(ry * 0.16f)), eyeShade(1.0f, 0.58f));
+  fEll(hx - sc(2, scale), hy - sc(2, scale),
+       max(1, (int)(rx * 0.14f)), max(1, (int)(ry * 0.09f)), eyeShade(1.0f, 0.88f));
+}
+
 static void baseEye(int ex, int ey, uint16_t c, float scale = 1.0f) {
-  int dxMax = sc(18, scale), dyMax = sc(12, scale);
-  int px = ex + constrain((int)(gx * 0.36f), -dxMax, dxMax);
-  int py = ey + constrain((int)(gy * 0.28f), -dyMax, dyMax);
+  (void)c;
+  int gxOff = constrain((int)(gx * 0.16f), -sc(8, scale), sc(8, scale));
+  int gyOff = constrain((int)(gy * 0.12f), -sc(6, scale), sc(6, scale));
 
   switch (eyeShape) {
-    case 1:  // Kreis (gross & niedlich)
-      fCirc(ex, ey, sc(55, scale), c);
-      if (pupilOn) {
-        fEll(ex, ey + sc(24, scale), sc(32, scale), sc(15, scale), eyeColorLight());
-        fCirc(px, py, sc(28, scale), COL_BLACK);
-      }
+    case 1:  // Kreis (plastisch gewoelbt)
+      drawDomedOval(ex, ey, sc(55, scale), sc(55, scale), scale);
       break;
-    case 2: {  // Kapsel
+    case 2: {  // Kapsel (plastisch gewoelbt)
+      static const float LAY_F[7] = {1.00f, 0.94f, 0.86f, 0.77f, 0.66f, 0.52f, 0.36f};
+      static const float LAY_D[7] = {0.44f, 0.60f, 0.76f, 0.92f, 1.00f, 1.00f, 1.00f};
+      static const float LAY_W[7] = {0.00f, 0.00f, 0.00f, 0.00f, 0.08f, 0.22f, 0.36f};
       int rx = sc(46, scale), ry = sc(62, scale);
-      fRect(ex - rx, ey - ry + rx, ex + rx, ey + ry - rx, c);
-      fCirc(ex, ey - ry + rx, rx, c);
-      fCirc(ex, ey + ry - rx, rx, c);
-      if (pupilOn) {
-        fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), eyeColorLight());
-        int prx = sc(22, scale), pry = sc(32, scale);
-        fRect(px - prx, py - pry + prx, px + prx, py + pry - prx, COL_BLACK);
-        fCirc(px, py - pry + prx, prx, COL_BLACK);
-        fCirc(px, py + pry - prx, prx, COL_BLACK);
+      float apexX = (float)(gxOff - sc(3, scale));
+      float apexY = (float)(gyOff - sc(5, scale));
+      for (int i = 0; i < 7; i++) {
+        float t = i / 6.0f;
+        int cx = ex + (int)roundf(apexX * t);
+        int cy = ey + (int)roundf(apexY * t);
+        int lrx = max(1, (int)roundf(rx * LAY_F[i]));
+        int lry = max(1, (int)roundf(ry * LAY_F[i]));
+        drawCapsule(cx, cy, lrx, lry, eyeShade(LAY_D[i], LAY_W[i]));
       }
+      fEll(ex + sc(6, scale), ey + (int)(ry * 0.62f),
+           max(2, (int)(rx * 0.36f)), max(2, (int)(ry * 0.11f)), eyeShade(1.0f, 0.16f));
+      int hx = ex + gxOff / 2 - (int)(rx * 0.32f);
+      int hy = ey + gyOff / 2 - (int)(ry * 0.42f);
+      fEll(hx, hy, max(2, (int)(rx * 0.25f)), max(2, (int)(ry * 0.16f)), eyeShade(1.0f, 0.58f));
+      fEll(hx - sc(2, scale), hy - sc(2, scale),
+           max(1, (int)(rx * 0.14f)), max(1, (int)(ry * 0.09f)), eyeShade(1.0f, 0.88f));
       break;
     }
-    case 3:  // Katze mit glitzerndem Schlitz
-      fEll(ex, ey, sc(48, scale), sc(60, scale), c);
-      if (pupilOn) {
-        fEll(ex, ey + sc(24, scale), sc(30, scale), sc(15, scale), eyeColorLight());
-        fEll(px, py, sc(10, scale), sc(46, scale), COL_BLACK);
-      }
+    case 3: {  // Katze (plastisch gewoelbt mit feiner Iris-Kontur, ohne schwarze Pupille)
+      int rx = sc(44, scale), ry = sc(62, scale);
+      drawDomedOval(ex, ey, rx, ry, scale);
+      fEll(ex + gxOff, ey + gyOff, sc(11, scale), sc(42, scale), eyeShade(0.55f, 0.0f));
+      fEll(ex + gxOff - sc(2, scale), ey + gyOff - sc(4, scale),
+           sc(5, scale), sc(28, scale), eyeShade(0.75f, 0.08f));
+      int hx = ex + gxOff / 2 - (int)(rx * 0.32f);
+      int hy = ey + gyOff / 2 - (int)(ry * 0.42f);
+      fEll(hx, hy, max(2, (int)(rx * 0.25f)), max(2, (int)(ry * 0.16f)), eyeShade(1.0f, 0.58f));
+      fEll(hx - sc(2, scale), hy - sc(2, scale),
+           max(1, (int)(rx * 0.14f)), max(1, (int)(ry * 0.09f)), eyeShade(1.0f, 0.88f));
       break;
-    default:  // Oval (suesses Comic-Auge)
-      fEll(ex, ey, sc(48, scale), sc(60, scale), c);
-      if (pupilOn) {
-        fEll(ex, ey + sc(26, scale), sc(30, scale), sc(16, scale), eyeColorLight());
-        fEll(px, py, sc(23, scale), sc(31, scale), COL_BLACK);
-      }
-  }
-  if (pupilOn) {
-    fCirc(px - sc(12, scale), py - sc(18, scale), sc(13, scale), COL_WHITE);
-    fCirc(px + sc(13, scale), py + sc(15, scale), sc(5, scale), COL_WHITE);
+    }
+    default:  // Oval (plastisch gewoelbt)
+      drawDomedOval(ex, ey, sc(48, scale), sc(60, scale), scale);
   }
 }
 
@@ -6252,7 +6305,7 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       fStar(ex, ey, 18.0f * es, COL_WHITE);
       break;
     case E_SPIRAL: {
-      float ph = now * 0.004f;
+      float ph = now * 0.0065f * side;
       for (int i = 0; i < 150; i++) {
         float a = ph + i * 0.17f;
         float r = (2.0f + i * 0.25f) * es;
@@ -6264,14 +6317,8 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       fLine(ex - sc(34, es), ey - sc(34, es), ex + sc(34, es), ey + sc(34, es), sc(14, es), c);
       fLine(ex - sc(34, es), ey + sc(34, es), ex + sc(34, es), ey - sc(34, es), sc(14, es), c);
       break;
-    case E_SURPRISED: {  // erstaunt: weit aufgerissen + optionale Pupille + Braue
-      int px = ex + (int)(gx * 0.25f), py = ey + (int)(gy * 0.2f);
-      fEll(ex, ey, sc(54, es), sc(68, es), c);
-      if (pupilOn) {
-        fCirc(px, py, sc(13, es), COL_BLACK);
-        fCirc(px - sc(8, es), py - sc(10, es), sc(8, es), COL_WHITE);
-        fCirc(px + sc(8, es), py + sc(8, es), sc(4, es), COL_WHITE);
-      }
+    case E_SURPRISED: {  // erstaunt: weit aufgerissen (plastisch gewoelbt) + Braue
+      drawDomedOval(ex, ey, sc(54, es), sc(68, es), es);
       fArc(ex, ey - sc(76, es), sc(34, es), sc(14, es), 1.15f * PI, 1.85f * PI, sc(8, es), c);
       break;
     }
@@ -6306,7 +6353,6 @@ static void drawEye(int side, int ex, int ey, uint32_t now, float es) {
       int rx = sc(EYE_RX + 10, es), ry = sc(EYE_RY + 10, es);
       int outer = ex + side * rx, inner = ex - side * rx;
       fTri(outer, ey - sc(6, es), inner, ey - ry, outer, ey - ry, COL_BLACK);
-      if (pupilOn) fCirc(ex - side * sc(8, es), ey + sc(28, es), sc(7, es), COL_WHITE);
       fLine(outer, ey - sc(44, es), inner, ey - sc(72, es), sc(9, es), c);
       int ty2 = ey + sc(EYE_RY - 10, es) + (int)((now / 25) % 60);
       fEll(ex + side * sc(30, es), ty2, sc(8, es), sc(12, es), gfx->color565(90, 170, 255));
@@ -6506,12 +6552,12 @@ static bool blinkable(Expr e) {  // Ausdruecke mit offenen Augen
          e == E_EXHAUSTED;
 }
 
-static Expr pickExpr() {  // gewichtete Auswahl ueber alle 16 Reaktionen
+static Expr pickExpr() {  // gewichtete Auswahl (E_SPIRAL nur noch durch Schuetteln!)
   static const Expr list[] = {
-    E_HAPPY, E_SURPRISED, E_SKEPTIC, E_SQUINT, E_STAR, E_SLEEPY, E_SPIRAL, E_CROSS,
+    E_HAPPY, E_SURPRISED, E_SKEPTIC, E_SQUINT, E_STAR, E_SLEEPY, E_CROSS,
     E_ANGRY, E_SAD, E_LOVE, E_WINK, E_BLUSH, E_CURIOUS, E_LAUGH, E_SPARKLE
   };
-  static const uint8_t w[] = {16, 8, 8, 5, 6, 5, 3, 2, 3, 3, 8, 8, 6, 7, 6, 6};  // Summe 100
+  static const uint8_t w[] = {18, 8, 8, 5, 6, 5, 2, 3, 3, 8, 8, 6, 7, 6, 7};  // Summe 100
   static const int N = sizeof(list) / sizeof(list[0]);
   int r = random(100), acc = 0;
   for (int i = 0; i < N; i++) {
@@ -7903,7 +7949,7 @@ static void updateBleStateChar() {
              "\",\"tone\":" + String(tone_) + ",\"page\":" + String(page) +
              ",\"bt\":" + String(btEnabled ? 1 : 0) + ",\"time\":" + String(hasValidTime() ? 1 : 0) +
              ",\"emo\":" + String(emotionsOn ? 1 : 0) + ",\"mon\":" + String(mouthOn ? 1 : 0) +
-             ",\"pup\":" + String(pupilOn ? 1 : 0) + ",\"mood\":" + String(moodIdx) +
+             ",\"mood\":" + String(moodIdx) +
              ",\"mcount\":" + String(totalMoodCount()) + ",\"cslots\":" + String(activeCustomSlots()) +
              ",\"qhr\":" + String(dailyQuoteHour) + ",\"dnd\":" + String(dndMode) +
              ",\"evcnt\":" + String(evCnt) +
@@ -8119,9 +8165,6 @@ static void applyBleCommand(const String &kv, uint32_t now) {
   } else if (k == "mon") {
     mouthOn = (v.toInt() != 0);
     prefs.putBool("mon", mouthOn);
-  } else if (k == "pup") {
-    pupilOn = (v.toInt() != 0);
-    prefs.putBool("pup", pupilOn);
   } else if (k == "gaze") {
     int dir = v.toInt();
     tx = (dir < 0) ? -42.0f : (dir > 0 ? 42.0f : 0.0f);
@@ -8386,7 +8429,7 @@ static void drawSettingsPage(uint32_t now) {
     drawTwoLineBtn(58, 148, 170, 54, cardBg, emotionsOn ? greenBd : cardBd, tr("EMOTIONEN", "EMOTIONS"), emotionsOn ? onLbl : offLbl);
     drawTwoLineBtn(238, 148, 170, 54, cardBg, mouthOn ? greenBd : cardBd, tr("MUND", "MOUTH"), mouthOn ? onLbl : offLbl);
 
-    drawTwoLineBtn(58, 214, 170, 54, cardBg, pupilOn ? greenBd : cardBd, tr("PUPILLE", "PUPIL"), pupilOn ? onLbl : offLbl);
+    drawTwoLineBtn(58, 214, 170, 54, cardBg, accent, tr("SPRACHE", "LANGUAGE"), (lang == 1) ? "English" : "Deutsch");
     drawTwoLineBtn(238, 214, 170, 54, cardBg, cardBd, tr("SPRUCH-TON", "QUOTES"), tr(TONE_LABELS[tone_], TONE_LABELS_EN[tone_]));
 
     drawBtn(68, 282, 160, 50, gfx->color565(32, 42, 58), accent, tr("Termin-Test", "Event Test"), 2, COL_WHITE);
@@ -8405,20 +8448,18 @@ static void drawSettingsPage(uint32_t now) {
   } else {
     drawCentered(tr("AUSSEHEN 2/2", "LOOK 2/2"), 3, 44, accent);
 
-    drawTwoLineBtn(63, 96, 164, 60, cardBg, cardBd, tr("AUGENFORM", "EYE SHAPE"), tr(SHAPE_NAMES[eyeShape], SHAPE_NAMES_EN[eyeShape]));
-    gfx->fillRoundRect(239, 96, 164, 60, 10, cardBg);
-    gfx->drawRoundRect(239, 96, 164, 60, 10, cardBd);
-    drawTextDE(239 + (164 - 60) / 2, 103, tr("FARBE", "COLOR"), 2, gfx->color565(165, 175, 190));
-    fCirc(239 + 82, 138, 11, accent);
-    gfx->drawCircle(239 + 82, 138, 12, COL_WHITE);
+    drawTwoLineBtn(63, 106, 164, 64, cardBg, cardBd, tr("AUGENFORM", "EYE SHAPE"), tr(SHAPE_NAMES[eyeShape], SHAPE_NAMES_EN[eyeShape]));
+    gfx->fillRoundRect(239, 106, 164, 64, 10, cardBg);
+    gfx->drawRoundRect(239, 106, 164, 64, 10, cardBd);
+    const char *cl = tr("FARBE", "COLOR");
+    drawTextDE(239 + (164 - textVisualLen(cl) * 12) / 2, 114, cl, 2, gfx->color565(165, 175, 190));
+    fCirc(239 + 82, 149, 11, accent);
+    gfx->drawCircle(239 + 82, 149, 12, COL_WHITE);
 
-    drawTwoLineBtn(63, 170, 164, 60, cardBg, cardBd, tr("MUND-FORM", "MOUTH"), tr(MOUTH_LABELS[mouthSel], MOUTH_LABELS_EN[mouthSel]));
-    drawTwoLineBtn(239, 170, 164, 60, cardBg, accent, tr("SPRACHE", "LANGUAGE"), (lang == 1) ? "English" : "Deutsch");
+    drawTwoLineBtn(63, 186, 164, 64, cardBg, cardBd, tr("MUND-FORM", "MOUTH"), tr(MOUTH_LABELS[mouthSel], MOUTH_LABELS_EN[mouthSel]));
+    drawTwoLineBtn(239, 186, 164, 64, cardBg, accIdx ? accent : cardBd, "EXTRA", tr(ACC_NAMES[accIdx], ACC_NAMES_EN[accIdx]));
 
-    drawTwoLineBtn(63, 244, 164, 60, cardBg, pupilOn ? greenBd : cardBd, tr("PUPILLE", "PUPIL"), pupilOn ? tr("An", "On") : tr("Aus", "Off"));
-    drawTwoLineBtn(239, 244, 164, 60, cardBg, accIdx ? accent : cardBd, "EXTRA", tr(ACC_NAMES[accIdx], ACC_NAMES_EN[accIdx]));
-
-    drawBtn(123, 322, 220, 50, cardBg, accent, tr("< Zur\303\274ck (1/2)", "< Back (1/2)"), 2, COL_WHITE);
+    drawBtn(123, 280, 220, 52, cardBg, accent, tr("< Zur\303\274ck (1/2)", "< Back (1/2)"), 2, COL_WHITE);
     drawCentered(tr("^ Zur\303\274ck | v 1/2", "^ Back | v 1/2"), 2, 382, COL_GREY);
   }
 }
@@ -8438,8 +8479,8 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
       prefs.putBool("mon", mouthOn);
       updateBleStateChar();
     } else if (hitRect(x, y, 58, 214, 170, 54)) {
-      pupilOn = !pupilOn;
-      prefs.putBool("pup", pupilOn);
+      lang = (lang == 0) ? 1 : 0;
+      prefs.putUChar("lang", lang);
       updateBleStateChar();
     } else if (hitRect(x, y, 238, 214, 170, 54)) {
       tone_ = (tone_ + 1) % 3;
@@ -8451,31 +8492,23 @@ static void handleSettingsTap(int x, int y, uint32_t now) {
       setPage = 1;
     }
   } else {
-    if (hitRect(x, y, 63, 96, 164, 60)) {
+    if (hitRect(x, y, 63, 106, 164, 64)) {
       eyeShape = (eyeShape + 1) % SHAPE_N;
       prefs.putUChar("shape", eyeShape);
       updateBleStateChar();
-    } else if (hitRect(x, y, 239, 96, 164, 60)) {
+    } else if (hitRect(x, y, 239, 106, 164, 64)) {
       colIdx = nextUnlockedColor(colIdx);
       prefs.putUChar("col", colIdx);
       updateBleStateChar();
-    } else if (hitRect(x, y, 63, 170, 164, 60)) {
+    } else if (hitRect(x, y, 63, 186, 164, 64)) {
       mouthSel = (mouthSel + 1) % MOUTH_N;
       prefs.putUChar("mouth", mouthSel);
       updateBleStateChar();
-    } else if (hitRect(x, y, 239, 170, 164, 60)) {
-      lang = (lang == 0) ? 1 : 0;
-      prefs.putUChar("lang", lang);
-      updateBleStateChar();
-    } else if (hitRect(x, y, 63, 244, 164, 60)) {
-      pupilOn = !pupilOn;
-      prefs.putBool("pup", pupilOn);
-      updateBleStateChar();
-    } else if (hitRect(x, y, 239, 244, 164, 60)) {
+    } else if (hitRect(x, y, 239, 186, 164, 64)) {
       accIdx = nextUnlockedAcc(accIdx);
       prefs.putUChar("acc", accIdx);
       updateBleStateChar();
-    } else if (hitRect(x, y, 123, 322, 220, 50)) {
+    } else if (hitRect(x, y, 123, 280, 220, 52)) {
       setPage = 0;
     }
   }
@@ -8706,6 +8739,101 @@ static void handleButton(uint32_t now) {
   }
 }
 
+// ---------------------------------------------------- Onboard IMU (QMI8658) Schuetttel-Erkennung
+static bool imuOk = false;
+static uint8_t imuAddr = 0x6B;
+
+static bool imuWriteReg(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(imuAddr);
+  Wire.write(reg);
+  Wire.write(val);
+  return (Wire.endTransmission() == 0);
+}
+
+static bool imuReadReg(uint8_t reg, uint8_t &out) {
+  Wire.beginTransmission(imuAddr);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)imuAddr, (size_t)1) != 1) return false;
+  out = Wire.read();
+  return true;
+}
+
+static void initIMU() {
+  static const uint8_t ADDRS[2] = {0x6B, 0x6A};
+  for (int i = 0; i < 2; i++) {
+    imuAddr = ADDRS[i];
+    uint8_t id = 0;
+    if (imuReadReg(0x00, id) && id == 0x05) {
+      if (imuWriteReg(0x02, 0x60) &&  // CTRL1: Auto-Increment fuer Burst-Reads
+          imuWriteReg(0x03, 0x23) &&  // CTRL2: Accel +/-8g (4096 LSB/g), 250 Hz ODR
+          imuWriteReg(0x08, 0x01)) {  // CTRL7: Beschleunigungssensor aktiv
+        imuOk = true;
+        Serial.println("QMI8658 IMU bereit");
+        return;
+      }
+    }
+  }
+  imuOk = false;
+  Serial.println("QMI8658 IMU nicht gefunden");
+}
+
+static void pollShakeImu(uint32_t now) {
+  static uint32_t lastPoll = 0, lastPeakAt = 0, windowStart = 0, lastShakeAt = 0;
+  static float prevAx = 0.0f, prevAy = 0.0f, prevAz = 1.0f;
+  static bool hasPrev = false;
+  static uint8_t peaks = 0;
+
+  if (!imuOk || (now - lastPoll < 30)) return;
+  lastPoll = now;
+
+  Wire.beginTransmission(imuAddr);
+  Wire.write((uint8_t)0x35);  // AX_L .. AZ_H
+  if (Wire.endTransmission(false) != 0) return;
+  if (Wire.requestFrom((uint8_t)imuAddr, (size_t)6) != 6) return;
+  uint8_t b[6];
+  for (int i = 0; i < 6; i++) b[i] = Wire.read();
+
+  int16_t rawX = (int16_t)((uint16_t)b[0] | ((uint16_t)b[1] << 8));
+  int16_t rawY = (int16_t)((uint16_t)b[2] | ((uint16_t)b[3] << 8));
+  int16_t rawZ = (int16_t)((uint16_t)b[4] | ((uint16_t)b[5] << 8));
+  float ax = rawX / 4096.0f;
+  float ay = rawY / 4096.0f;
+  float az = rawZ / 4096.0f;
+
+  if (!hasPrev) {
+    prevAx = ax; prevAy = ay; prevAz = az;
+    hasPrev = true;
+    return;
+  }
+
+  float jerk = fabsf(ax - prevAx) + fabsf(ay - prevAy) + fabsf(az - prevAz);
+  float dev = fabsf(sqrtf(ax * ax + ay * ay + az * az) - 1.0f);
+  prevAx = ax; prevAy = ay; prevAz = az;
+
+  if (peaks > 0 && (now - windowStart) > 700) peaks = 0;
+
+  if ((jerk > 1.45f || dev > 1.05f) && (now - lastPeakAt) > 80) {
+    lastPeakAt = now;
+    if (peaks == 0) windowStart = now;
+    peaks++;
+    if (peaks >= 3 && (lastShakeAt == 0 || (now - lastShakeAt) > 4500)) {
+      peaks = 0;
+      lastShakeAt = now;
+      if (page == P_EYES && emotionsOn && !lowBattMode && !langSetupActive &&
+          !dayOverlayActive && !notif.active && !dailyQuoteActive) {
+        cur = E_SPIRAL;
+        nxt = E_NEUTRAL;
+        swapPending = false;
+        blinking = false;
+        lid = 1.0f;
+        joyUntil = 0;
+        exprUntil = now + 3800;
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------- Setup / Loop
 void setup() {
   Serial.begin(115200);
@@ -8734,7 +8862,6 @@ void setup() {
   btEnabled = prefs.getBool("bt", true);
   emotionsOn = prefs.getBool("emo", true);
   mouthOn = prefs.getBool("mon", false);
-  pupilOn = prefs.getBool("pup", false);
   loadDayEvents();
 
   gfx = new Arduino_Canvas(W, H, panel, 0, 0, rotK);  // Drehung steckt im Canvas
@@ -8746,6 +8873,7 @@ void setup() {
 
   Wire.begin(I2C_SDA, I2C_SCL);
   initPMU();
+  initIMU();
   if (rtcLoadToSystem()) Serial.println("RTC-Zeit geladen");
   else Serial.println(rtcOk ? "RTC gefunden, noch ungestellt" : "RTC nicht gefunden");
 
@@ -8760,6 +8888,7 @@ void loop() {
   uint32_t now = millis();
   processBlePending(now);
   pollBattery(now);
+  pollShakeImu(now);
   checkDailyQuote(now);
   checkEventReminders(now);
   handleButton(now);
