@@ -73,9 +73,6 @@ static const int PAL_N = sizeof(PALETTE) / sizeof(PALETTE[0]);
 
 static uint8_t lang = 0;             // 0 = Deutsch, 1 = English
 static bool langSetupActive = false; // Erststart-Sprachauswahl nach dem Flashen
-static inline const char *tr(const char *de, const char *en) {
-  return (lang == 1) ? en : de;
-}
 
 enum Expr {
   E_NEUTRAL, E_HAPPY, E_SQUINT, E_STAR, E_SPIRAL, E_CROSS,
@@ -5347,6 +5344,9 @@ static CalEvent dayEvents[MAX_DAY_EV];
 static char dayEvDate[18] = "";
 
 // ---------------------------------------------------- Zeit-Helfer
+static inline const char *tr(const char *de, const char *en) {
+  return (lang == 1) ? en : de;
+}
 static bool hasValidTime() {
   time_t nowSec = time(nullptr);
   return nowSec > 1700000000L;
