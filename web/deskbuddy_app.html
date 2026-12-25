@@ -126,7 +126,11 @@
     </div>
     <div class="row" style="margin-top:12px">
       <button id="btnConn" class="primary" onclick="toggleConnect()">Mit Buddy verbinden</button>
-      <button class="ghost" onclick="syncTime()">Uhrzeit senden</button>
+      <button id="btnSyncTime" class="ghost" onclick="syncTime()">Uhrzeit senden</button>
+      <div class="row" style="margin-left:auto;gap:4px">
+        <button id="btnLangDE" class="ghost active" style="padding:8px 10px;font-size:12px" onclick="setAppLang(0,true)">DE</button>
+        <button id="btnLangEN" class="ghost" style="padding:8px 10px;font-size:12px" onclick="setAppLang(1,true)">EN</button>
+      </div>
     </div>
     <div id="btWarn" class="warn" style="margin-top:10px"></div>
     <div id="buddyGoBanner" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
@@ -320,32 +324,50 @@ const DOODLE_DATA = {"signCx":227,"signCy":135,"signW":201,"sprites":[{"id":0,"w
 
 const RING_COLORS = ["#F582B9","#78C3F5","#FAC35A","#B491F5","#8CE191","#FA78B9","#FAD25F","#73E6D7","#F5C332","#EF4444"];
 const EYE_COLORS  = ["#3CDCFF","#AA6EFF","#5AFF96","#FFAA3C","#FF6EAA","#FFE12D","#FF3741","#FFFFFF"];
-const EYE_NAMES   = ["Cyan","Violett","Grün","Orange","Pink","Gelb","Rot","Weiß"];
+const EYE_NAMES_DE = ["Cyan","Violett","Grün","Orange","Pink","Gelb","Rot","Weiß"];
+const EYE_NAMES_EN = ["Cyan","Violet","Green","Orange","Pink","Yellow","Red","White"];
+const MOOD_TITLES_EN = [
+  "I'm fine","Hey!","Need coffee","Need vacation","F*ck You","Weekend!","Off work yet?","Social battery",
+  "In focus","Nailed it","Too tired","No thanks","Self-care","I give up.","Wide awake.","Get out",
+  "All good!","Brain loading...","Innocent...","Stay cool","Haha!","Shhh!","Love you","Overwhelmed",
+  "Rock'n'Roll!","Blehh!","Flowers for you","Big hug"
+];
+const LANG_KEY = "deskbuddy_lang_v1";
+let appLang = 0; // 0=DE, 1=EN
+try { appLang = (localStorage.getItem(LANG_KEY) === "1") ? 1 : 0; } catch (e) {}
+const L_T = (de, en) => appLang === 1 ? en : de;
+const EYE_NAMES = () => appLang === 1 ? EYE_NAMES_EN : EYE_NAMES_DE;
 const STORAGE_KEY = "deskbuddy_slots_v1";
 
 let bleDev = null, cmdChar = null, stateChar = null;
 let buddyState = {
   dev: "deskbuddy", emo: 1, mon: 0, pup: 0,
-  xp: 0, lvl: 1, qd: 0, qw: 0, qm: 0, qtot: 0, qstr: 0, qbdg: 0, acc: 0, col: 0, bri: 2, bat: -1
+  xp: 0, lvl: 1, qd: 0, qw: 0, qm: 0, qtot: 0, qstr: 0, qbdg: 0, acc: 0, col: 0, bri: 2, bat: -1, lang: appLang
 };
 const LVL_XP = [0, 20, 60, 110, 170, 240, 320, 410, 510, 620];
-const LVL_TITLES = [
+const LVL_TITLES_DE = [
   "Neugieriger Funken", "Alltags-Entdecker", "Sonnen-Sammler", "Herzens-Wanderer", "Freude-Schenker",
   "Glücks-Finder", "Licht-Bringer", "Seelen-Freund", "Welten-Lächler", "Buddy-Legende"
 ];
-const Q_BADGES = ["Start", "Woche", "Monat", "5× Licht", "3 Tage", "Herz-Meister"];
+const LVL_TITLES_EN = [
+  "Curious Spark", "Daily Explorer", "Sun Collector", "Heart Wanderer", "Joy Giver",
+  "Luck Finder", "Light Bringer", "Soul Friend", "World Smiler", "Buddy Legend"
+];
+const Q_BADGES_DE = ["Start", "Woche", "Monat", "5× Licht", "3 Tage", "Herz-Meister"];
+const Q_BADGES_EN = ["Start", "Week", "Month", "5× Light", "3 Days", "Heart Master"];
 const Q_ACCS = [
-  { id: 0, name: "Keins", lvl: 1 },
-  { id: 1, name: "Krone", lvl: 2 },
-  { id: 2, name: "Herzen", lvl: 3 },
-  { id: 3, name: "Blume", lvl: 5 },
-  { id: 4, name: "Halo", lvl: 7 }
+  { id: 0, de: "Keins", en: "None", lvl: 1 },
+  { id: 1, de: "Krone", en: "Crown", lvl: 2 },
+  { id: 2, de: "Herzen", en: "Hearts", lvl: 3 },
+  { id: 3, de: "Blume", en: "Flower", lvl: 5 },
+  { id: 4, de: "Halo", en: "Halo", lvl: 7 }
 ];
 const Q_SPEC_COLS = [
-  { id: 9,  name: "Gold", lvl: 2, bg: "#f5c542" },
-  { id: 10, name: "Polarlicht", lvl: 4, bg: "#4be6c8" },
-  { id: 11, name: "Regenbogen", lvl: 6, bg: "#f472b6" }
+  { id: 9,  de: "Gold", en: "Gold", lvl: 2, bg: "#f5c542" },
+  { id: 10, de: "Polarlicht", en: "Aurora", lvl: 4, bg: "#4be6c8" },
+  { id: 11, de: "Regenbogen", en: "Rainbow", lvl: 6, bg: "#f472b6" }
 ];
+const moodTitle = (i, fallback) => (appLang === 1 && MOOD_TITLES_EN[i]) ? MOOD_TITLES_EN[i] : fallback;
 let decodedSprites = [];
 let curSlot = 0;
 let slots = loadLocalSlots();
@@ -524,7 +546,7 @@ function buildUI() {
     const dw = sp.w * scale, dh = sp.h * scale;
     c.drawImage(sp.canvas, (112 - dw) / 2, (112 - dh) / 2, dw, dh);
     const lbl = document.createElement("span");
-    lbl.textContent = sp.title;
+    lbl.textContent = moodTitle(i, sp.title);
     btn.appendChild(cv);
     btn.appendChild(lbl);
     figGrid.appendChild(btn);
@@ -540,9 +562,11 @@ function buildUI() {
   const inp = document.getElementById("moodText");
   if (document.activeElement !== inp) inp.value = slots[curSlot].text;
 
-  // Presets list
+  // Presets list (re-render when language changes)
   const pg = document.getElementById("presetGrid");
-  if (!pg.children.length) {
+  if (pg.dataset.lang !== String(appLang)) {
+    pg.innerHTML = "";
+    pg.dataset.lang = String(appLang);
     decodedSprites.forEach((sp, i) => {
       const btn = document.createElement("button");
       btn.className = "presetBtn";
@@ -555,19 +579,21 @@ function buildUI() {
       c.strokeStyle = sp.ring; c.lineWidth = 4;
       c.beginPath(); c.arc(34, 34, 31, 0, Math.PI*2); c.stroke();
       const span = document.createElement("span");
-      span.textContent = sp.title;
+      span.textContent = moodTitle(i, sp.title);
       btn.appendChild(cv);
       btn.appendChild(span);
       pg.appendChild(btn);
     });
   }
 
-  // Eye & mouth colors
+  // Eye & mouth colors (re-render when language changes)
   const ew = document.getElementById("eyeSwatches");
-  if (!ew.children.length) {
+  if (ew.dataset.lang !== String(appLang)) {
+    const names = EYE_NAMES();
+    ew.dataset.lang = String(appLang);
     ew.innerHTML = EYE_COLORS.map((c, i) =>
-      `<button id="eyeSw${i}" class="sw" title="${EYE_NAMES[i]}" aria-label="${EYE_NAMES[i]}" style="background:${c};${c === "#FFFFFF" ? "border-color:#64748b;" : ""}" onclick="sendCmd('col=${i}','Farbe: ${EYE_NAMES[i]}')"></button>`
-    ).join("") + `<input id="eyeCustomColor" type="color" title="Eigene Farbe" value="#33ccff" onchange="sendCmd('color='+this.value,'Eigene Farbe gesendet')">`;
+      `<button id="eyeSw${i}" class="sw" title="${names[i]}" aria-label="${names[i]}" style="background:${c};${c === "#FFFFFF" ? "border-color:#64748b;" : ""}" onclick="sendCmd('col=${i}','${L_T("Farbe","Color")}: ${names[i]}')"></button>`
+    ).join("") + `<input id="eyeCustomColor" type="color" title="${L_T("Eigene Farbe","Custom Color")}" value="#33ccff" onchange="sendCmd('color='+this.value,'${L_T("Eigene Farbe gesendet","Custom color sent")}')">`;
   }
 
   // Morning hour selector (05:00..11:00 Uhr vormittags)
@@ -676,9 +702,9 @@ function onDisconnected() {
 function setConnUI(on) {
   document.getElementById("btDot").classList.toggle("on", on);
   const devLabel = buddyState.dev === "buddygo" ? "BuddyGo" : (buddyState.dev === "bmo" ? "BMO" : "DeskBuddy");
-  const batTxt = (on && typeof buddyState.bat === "number" && buddyState.bat >= 0) ? ` • Akku ${buddyState.bat}%` : "";
-  document.getElementById("btText").textContent = on ? `Verbunden (${devLabel}${batTxt})` : "Getrennt";
-  document.getElementById("btnConn").textContent = on ? "Trennen" : "Mit Buddy verbinden";
+  const batTxt = (on && typeof buddyState.bat === "number" && buddyState.bat >= 0) ? ` • ${L_T("Akku","Batt")} ${buddyState.bat}%` : "";
+  document.getElementById("btText").textContent = on ? `${L_T("Verbunden","Connected")} (${devLabel}${batTxt})` : L_T("Getrennt","Disconnected");
+  document.getElementById("btnConn").textContent = on ? L_T("Trennen","Disconnect") : L_T("Mit Buddy verbinden","Connect Buddy");
 }
 
 function handleState(dv) {
@@ -686,9 +712,50 @@ function handleState(dv) {
     const txt = new TextDecoder().decode(dv);
     const st = JSON.parse(txt);
     buddyState = { ...buddyState, ...st };
+    if (typeof st.lang === "number" && (st.lang === 0 || st.lang === 1) && st.lang !== appLang) {
+      setAppLang(st.lang, false);
+    }
     if (cmdChar) setConnUI(true);
     updateQuestUI();
   } catch (e) {}
+}
+
+function applyStaticLang() {
+  document.documentElement.lang = appLang === 1 ? "en" : "de";
+  const bDe = document.getElementById("btnLangDE"), bEn = document.getElementById("btnLangEN");
+  if (bDe) bDe.classList.toggle("active", appLang === 0);
+  if (bEn) bEn.classList.toggle("active", appLang === 1);
+  const setTxt = (id, de, en) => { const el = document.getElementById(id); if (el) el.textContent = L_T(de, en); };
+  const setSel = (sel, de, en) => { const el = document.querySelector(sel); if (el) el.textContent = L_T(de, en); };
+  setTxt("btnSyncTime", "Uhrzeit senden", "Sync Time");
+  setSel("#cardQuests h2", "Buddy Quests (RPG)", "Buddy Quests (RPG)");
+  setSel("#cardCustomMoods h2", "Eigene Moods erstellen (Slots 1-6)", "Custom Moods (Slots 1-6)");
+  setSel("#cardPresets h2", "Doodle Mood Sprites & Rot/Grün-Status", "Doodle Mood Stickers & Red/Green Status");
+  setSel("#cardPresets .danger", "Bitte nicht stören (Rot)", "Do Not Disturb (Red)");
+  setSel("#cardPresets .ok", "Ansprechbar (Grün)", "Available (Green)");
+  setSel("#cardDailyQuote h2", "Kalenderspruch (Vormittags)", "Daily Quote (Morning)");
+  const pageBtns = document.querySelectorAll("#pageBtns button");
+  const pLabels = [["Augen","Eyes"],["Quests","Quests"],["Moods","Moods"],["Kalender","Calendar"],["Uhr","Clock"],["Spruch","Quote"],["Menü","Menu"]];
+  pageBtns.forEach((b, i) => { if (pLabels[i]) b.textContent = L_T(pLabels[i][0], pLabels[i][1]); });
+  const shBtns = document.querySelectorAll("#shapeBtns button");
+  const sLabels = [["Oval","Oval"],["Kreis","Circle"],["Kapsel","Capsule"],["Katze","Cat"]];
+  shBtns.forEach((b, i) => { if (sLabels[i]) b.textContent = L_T(sLabels[i][0], sLabels[i][1]); });
+  const moBtns = document.querySelectorAll("#mouthBtns button");
+  const mLabels = [["Katze","Cat"],["Fledermaus","Bat"],["Lächeln","Smile"],["Grinsen","Grin"],["Zunge","Tongue"],["Staunen","Wow"],["Flach","Flat"]];
+  moBtns.forEach((b, i) => { if (mLabels[i]) b.textContent = L_T(mLabels[i][0], mLabels[i][1]); });
+  setConnUI(Boolean(cmdChar));
+}
+
+function setAppLang(l, sendToBuddy) {
+  appLang = (l === 1) ? 1 : 0;
+  try { localStorage.setItem(LANG_KEY, String(appLang)); } catch (e) {}
+  applyStaticLang();
+  buildUI();
+  updateQuestUI();
+  renderPreview();
+  if (sendToBuddy && cmdChar) {
+    sendCmd(`lang=${appLang}`, appLang === 1 ? "Language: English" : "Sprache: Deutsch");
+  }
 }
 
 function updateQuestUI() {
@@ -714,29 +781,32 @@ function updateQuestUI() {
   const col = Number(buddyState.col || 0);
 
   document.getElementById("qLvlPill").textContent = `Lvl ${lvl}`;
-  document.getElementById("qTitle").textContent = LVL_TITLES[lvl - 1] || "Entdecker";
+  document.getElementById("qTitle").textContent = (appLang === 1 ? LVL_TITLES_EN : LVL_TITLES_DE)[lvl - 1] || L_T("Entdecker","Explorer");
   const curBase = LVL_XP[lvl - 1] || 0;
   const nxtBase = lvl < 10 ? LVL_XP[lvl] : LVL_XP[9];
   const pct = lvl >= 10 ? 100 : Math.max(4, Math.min(100, Math.round(((xp - curBase) / Math.max(1, nxtBase - curBase)) * 100)));
   document.getElementById("qXpText").textContent = lvl >= 10 ? `${xp} XP (Max)` : `${xp} / ${nxtBase} XP`;
   document.getElementById("qXpFill").style.width = `${pct}%`;
-  document.getElementById("qStats").textContent = `Erledigt: ${qtot} | Aktive Tage: ${qstr} (kein Druck, verfällt nie)`;
+  document.getElementById("qStats").textContent = L_T(
+    `Erledigt: ${qtot} | Aktive Tage: ${qstr} (kein Druck, verfällt nie)`,
+    `Done: ${qtot} | Active days: ${qstr} (no pressure, never resets)`
+  );
 
   const setQBtn = (id, skipId, label, done) => {
     const btn = document.getElementById(id);
     if (btn) {
-      btn.textContent = `${label} — ${done ? "Geschafft!" : "Offen"}`;
+      btn.textContent = `${label} — ${done ? L_T("Geschafft!","Done!") : L_T("Offen","Open")}`;
       btn.className = done ? "ghost" : "ok";
       btn.disabled = done;
     }
     const sb = document.getElementById(skipId);
-    if (sb) sb.disabled = done;
+    if (sb) { sb.disabled = done; sb.textContent = L_T("Tauschen","Swap"); }
   };
-  setQBtn("btnQDaily", "btnSDaily", "Täglich (+20 XP)", qd);
-  setQBtn("btnQWeekly", "btnSWeekly", "Wöchentlich (+50 XP)", qw);
-  setQBtn("btnQMonthly", "btnSMonthly", "Monatlich (+100 XP)", qm);
+  setQBtn("btnQDaily", "btnSDaily", L_T("Täglich (+20 XP)","Daily (+20 XP)"), qd);
+  setQBtn("btnQWeekly", "btnSWeekly", L_T("Wöchentlich (+50 XP)","Weekly (+50 XP)"), qw);
+  setQBtn("btnQMonthly", "btnSMonthly", L_T("Monatlich (+100 XP)","Monthly (+100 XP)"), qm);
 
-  document.getElementById("qBadgeGrid").innerHTML = Q_BADGES.map((n, i) => {
+  document.getElementById("qBadgeGrid").innerHTML = (appLang === 1 ? Q_BADGES_EN : Q_BADGES_DE).map((n, i) => {
     const on = (bdg & (1 << i)) !== 0;
     return `<div class="badgePill ${on ? "on" : ""}">${on ? "★ " : "🔒 "}${n}</div>`;
   }).join("");
@@ -744,15 +814,17 @@ function updateQuestUI() {
   document.getElementById("qAccBtns").innerHTML = Q_ACCS.map(a => {
     const unl = lvl >= a.lvl;
     const act = acc === a.id;
-    const lbl = unl ? a.name : `🔒 ${a.name} (Lvl ${a.lvl})`;
-    return `<button class="ghost ${act ? "active" : ""}" ${unl ? "" : "disabled"} onclick="sendCmd('acc=${a.id}','Extra: ${a.name}')">${lbl}</button>`;
+    const nm = appLang === 1 ? a.en : a.de;
+    const lbl = unl ? nm : `🔒 ${nm} (Lvl ${a.lvl})`;
+    return `<button class="ghost ${act ? "active" : ""}" ${unl ? "" : "disabled"} onclick="sendCmd('acc=${a.id}','Extra: ${nm}')">${lbl}</button>`;
   }).join("");
 
   document.getElementById("qSpecCols").innerHTML = Q_SPEC_COLS.map(c => {
     const unl = lvl >= c.lvl;
     const act = col === c.id;
-    const lbl = unl ? c.name : `🔒 ${c.name} (Lvl ${c.lvl})`;
-    return `<button class="ghost ${act ? "active" : ""}" ${unl ? "" : "disabled"} onclick="sendCmd('col=${c.id}','Farbe: ${c.name}')">${lbl}</button>`;
+    const nm = appLang === 1 ? c.en : c.de;
+    const lbl = unl ? nm : `🔒 ${nm} (Lvl ${c.lvl})`;
+    return `<button class="ghost ${act ? "active" : ""}" ${unl ? "" : "disabled"} onclick="sendCmd('col=${c.id}','${L_T("Farbe","Color")}: ${nm}')">${lbl}</button>`;
   }).join("");
 
   EYE_COLORS.forEach((_, i) => {
@@ -1241,6 +1313,7 @@ function showBleWarning(msg) {
 window.addEventListener("DOMContentLoaded", () => {
   decodeAllSprites();
   loadGcalConfig();
+  applyStaticLang();
   buildUI();
   updateQuestUI();
   renderPreview();
