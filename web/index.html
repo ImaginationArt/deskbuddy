@@ -8,7 +8,7 @@
 <style>
   :root{
     --bg:#0b0f14; --card:#141b24; --card2:#1c2532; --border:#273244;
-    --text:#e8eef5; --muted:#93a4b8; --accent:#3cdcff; --go:#22c55e; --bmo:#74dab6;
+    --text:#e8eef5; --muted:#93a4b8; --accent:#3cdcff; --go:#22c55e; --bmo:#74dab6; --mw:#00ae42;
   }
   *{box-sizing:border-box}
   body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);max-width:1040px;margin:0 auto;padding:28px 18px 48px;line-height:1.5}
@@ -21,12 +21,16 @@
   .tag{display:inline-block;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:#133140;color:var(--accent);width:fit-content}
   .tag.go{background:#133322;color:#7cf2a8}
   .tag.bmo{background:#13362f;color:#74dab6}
+  .tag.mw{background:#11301d;color:#6ee7a0}
   ul{margin:6px 0;padding-left:18px;font-size:14px;color:#c9d6e5}
+  .actions{display:flex;flex-direction:column;gap:8px}
   esp-web-install-button{display:block;width:100%}
   esp-web-install-button button,.btn{width:100%;display:block;text-align:center;text-decoration:none;background:var(--accent);color:#06222b;border:0;border-radius:10px;padding:14px 20px;font-size:15px;font-weight:700;cursor:pointer}
   .btn.go,esp-web-install-button.go button{background:var(--go);color:#052111}
   esp-web-install-button.bmo button{background:var(--bmo);color:#08241d}
-  .btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+  .btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--border);padding:10px 14px;font-size:13px;font-weight:600}
+  .btn.ghost:hover{border-color:var(--mw);color:#fff}
+  .btn.mw{background:var(--mw);color:#051e0e}
   body > .card{margin-top:16px}
   small{color:var(--muted)}
 </style>
@@ -48,10 +52,14 @@
           <li>Wochenkalender (Doppeltipp = Tag), Uhr &amp; 365 Kalenderspr&uuml;che</li>
         </ul>
       </div>
-      <esp-web-install-button manifest="manifest.json">
-        <button slot="activate">DeskBuddy flashen</button>
-        <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
-      </esp-web-install-button>
+      <div class="actions">
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate">DeskBuddy flashen</button>
+          <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
+        </esp-web-install-button>
+        <!-- Sobald veroeffentlicht, hier direkten DeskBuddy-Modell-Link von MakerWorld eintragen -->
+        <a class="btn ghost" href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">3D-Modell auf MakerWorld &nearr;</a>
+      </div>
     </div>
 
     <div class="card">
@@ -66,10 +74,14 @@
           <li>Eco / Mittel / Hell &amp; Akku-Modus (&le; 20&nbsp;% = ersch&ouml;pft)</li>
         </ul>
       </div>
-      <esp-web-install-button class="go" manifest="manifest-buddygo.json">
-        <button slot="activate">BuddyGo flashen</button>
-        <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
-      </esp-web-install-button>
+      <div class="actions">
+        <esp-web-install-button class="go" manifest="manifest-buddygo.json">
+          <button slot="activate">BuddyGo flashen</button>
+          <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
+        </esp-web-install-button>
+        <!-- Sobald veroeffentlicht, hier direkten BuddyGo/QuestBuddy-Modell-Link von MakerWorld eintragen -->
+        <a class="btn ghost" href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">3D-Modell auf MakerWorld &nearr;</a>
+      </div>
     </div>
 
     <div class="card">
@@ -84,10 +96,14 @@
           <li>Wochenkalender (Doppeltipp = Tag) &amp; 365 Spr&uuml;che</li>
         </ul>
       </div>
-      <esp-web-install-button class="bmo" manifest="manifest-bmo.json">
-        <button slot="activate">BMO flashen</button>
-        <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
-      </esp-web-install-button>
+      <div class="actions">
+        <esp-web-install-button class="bmo" manifest="manifest-bmo.json">
+          <button slot="activate">BMO flashen</button>
+          <span slot="unsupported">Bitte Chrome oder Edge am Computer benutzen.</span>
+        </esp-web-install-button>
+        <!-- Sobald veroeffentlicht, hier direkten BMO-Modell-Link von MakerWorld eintragen -->
+        <a class="btn ghost" href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">3D-Modell auf MakerWorld &nearr;</a>
+      </div>
     </div>
   </div>
 
@@ -98,6 +114,15 @@
       <p class="sub" style="margin:4px 0 0">Nach dem Flashen einfach hier &ouml;ffnen, um Uhrzeit/Datum zu senden, eigene Doodle Mood Sprites anzulegen, Quests anzusehen und Augen einzustellen:</p>
     </div>
     <a class="btn" href="deskbuddy_app.html">Buddy-App &ouml;ffnen</a>
+  </div>
+
+  <div class="card">
+    <div>
+      <span class="tag mw">3D-DRUCK &amp; GEH&Auml;USE</span>
+      <h2 style="margin-top:8px">3D-Modelle auf MakerWorld</h2>
+      <p class="sub" style="margin:4px 0 0">Die passenden 3D-Druck-Dateien f&uuml;r DeskBuddy, BuddyGo &amp; BMO findest du auf meinem MakerWorld-Profil:</p>
+    </div>
+    <a class="btn mw" href="https://makerworld.com/de/@imagination86" target="_blank" rel="noopener">Alle 3D-Modelle auf MakerWorld (@imagination86) &nearr;</a>
   </div>
 
   <div class="card">
